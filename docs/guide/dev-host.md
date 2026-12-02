@@ -58,8 +58,12 @@ CI if it runs the host, uses the same image.
 
 - The repository is mounted read-only at `/workspace` and installed as a path package (a symlink): a change of a class,
   a view or a stylesheet is live on the next request; a new migration needs `bin/dev migrate`, a new registration a
-  reload of the page. `dev/settings.yaml` and `dev/secrets/` are copied when the host starts: after a change of them,
-  `bin/dev down && bin/dev up` (an `up` of a running host keeps the old copy).
+  reload of the page. A changed `dev/settings.yaml` is applied by `bin/dev up`, `status` and the commands that run in
+  the host; `dev/secrets/` is copied when the host starts: after a change of it, `bin/dev down && bin/dev up`. The
+  module's `public/` is linked into the host (an edit is live); a new file at its top level or a new or changed icon
+  (`public/icons/`) is taken at the next `bin/dev up`.
+- When the database's recorded migrations no longer match the code (a renamed module, a changed migration), `bin/dev
+  up` stops with the host's lines: in development, `bin/dev reset` starts afresh (the data is dropped).
 - The module's block (`modules.<name>`) is switched on.
 - If the host image carries the same module built in (a module being moved out of a host), the repository's
   `bin/host-prepare.sh` is called first to take the built-in copy out of the way.

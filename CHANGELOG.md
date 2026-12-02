@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4 (2026-12-02)
+
+- The development host 0.2.1 (`dev/host.lock`; `bin/dev` is unchanged): `bin/dev reset` starts the host again,
+  `bin/dev status` exits 1 when a part fails, a changed `dev/settings.yaml` is applied without `down` and `up`, the
+  module's own icons are drawn, and a migration mismatch or an earlier image's volume comes with the command to run.
+  The guide says so.
+
 ## 0.1.3 (2026-12-02)
 
 - `bin/init.php` puts `tests/RepositoryContentTest.php` into the module's tests namespace (its allow-list stays the
