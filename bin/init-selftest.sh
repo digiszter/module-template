@@ -1,6 +1,7 @@
 #!/bin/sh
 # The template's own check of bin/init.php (CI: .github/workflows/template.yml): each mode on a copy of the working
-# tree, then that copy's whole check (./ci.sh) and no identifier of the example left outside the guides.
+# tree, then that copy's whole check (./ci.sh), no identifier of the example left outside the guides, and the content
+# test (kept as it is) in the module's tests namespace.
 # Usage: bin/init-selftest.sh [default|without-adapter|adapter-only] (default: all three)
 set -eu
 cd "$(dirname "$0")/.."
@@ -23,7 +24,7 @@ for mode in ${1:-default without-adapter adapter-only}; do
     find "$copy" -name '*.php' -not -path "$copy/vendor/*" | while read -r file; do php -l "$file" >/dev/null || exit 1; done
     php -r '
         $root = $argv[1];
-        $skip = "~^(vendor|\.phpunit\.cache|docs/guide)/|^(AGENTS\.md|tests/RepositoryContentTest\.php|\.github/workflows/release\.yml)$~";
+        $skip = "~^(vendor|\.phpunit\.cache|docs/guide)/|^(AGENTS\.md|\.github/workflows/release\.yml)$~";
         $left = [];
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)) as $file) {
             $relative = substr($file->getPathname(), strlen($root) + 1);
@@ -37,6 +38,11 @@ for mode in ${1:-default without-adapter adapter-only}; do
             fwrite(STDERR, "the example\x27s identifiers are left in: ".implode(", ", $left)."\n");
             exit(1);
         }' "$copy"
+    # the content test keeps its allow-list but is in the tests' namespace (composer.json's autoload-dev)
+    grep -qxF 'namespace Acme\SchoolTrips\Tests;' "$copy/tests/RepositoryContentTest.php" \
+        || { echo "tests/RepositoryContentTest.php is not in the namespace Acme\SchoolTrips\Tests"; exit 1; }
+    grep -qF 'module-template' "$copy/tests/RepositoryContentTest.php" \
+        || { echo "tests/RepositoryContentTest.php lost its allow-list"; exit 1; }
     [ ! -e "$copy/bin/init.php" ] || { echo "bin/init.php is left"; exit 1; }
 done
 # a title that would break a file is refused before anything changes

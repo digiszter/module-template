@@ -165,6 +165,10 @@ function's, its capabilities are ones the function knows, and its class implemen
   handler) checks the function's shared rules; your test asserts an empty list.
 - **Every failure.** A dataProvider of vendor answers (no answer, 429 with Retry-After, 503, 401, 404, not JSON, the
   wrong shape, an address outside the binding) asserting the outcome's kind and retry delay.
+- **What the development host cannot show.** Its mock vendor ([dev-host.md](dev-host.md#the-mock-vendor)) serves the
+  same files and can be made unreachable or made to answer 404, a malformed body or a status of your choice, but it checks no
+  credential and sends no header of its own (no `Retry-After`): a wrong credential and the retry delay are tested here
+  only. Its record of the requests shows a credential in clear (except in `Authorization`): synthetic secrets only.
 - **The registration.** `FakeAdapters([…functions])->bind($adapter, $object, $instance)->adapter($function, $port)`
   applies the host's rules without a host; `Compatibility::problems()` against the function's current and a future
   minor and a new major.

@@ -28,7 +28,8 @@ const TEMPLATE_NAMESPACE = 'SchoolOsExample\\Notes';
 const TEMPLATE_NAME = 'example_notes';
 const TEMPLATE_PORTAL_KEY = 'peldamodul';
 const TEMPLATE_TITLE = 'Példamodul';
-// what is never rewritten: the guides describe the template's example as it is
+// what is never rewritten: the guides describe the template's example as it is; the content test's allow-list names
+// the template's repository (only its namespace line follows the module, below)
 const UNTOUCHED = ['.git', 'vendor', '.dev', 'docs/guide', 'AGENTS.md', 'LICENSE', '.github/workflows/release.yml', 'tests/RepositoryContentTest.php'];
 
 $root = dirname(__DIR__);
@@ -238,6 +239,13 @@ foreach ($files as $relative) {
     }
 }
 
+// the content test is left as it is, but its namespace is the tests' (autoload-dev's <namespace>\Tests)
+$contentTest = "$root/tests/RepositoryContentTest.php";
+if (is_file($contentTest)) {
+    file_put_contents($contentTest, str_replace('namespace '.TEMPLATE_NAMESPACE.'\\Tests;', 'namespace '.$namespace.'\\Tests;',
+        (string) file_get_contents($contentTest)));
+}
+
 // 4. the package: composer.json, the lock's content hash, the changelog, the README
 $composer['name'] = $package;
 $composer['description'] = $adapterOnly ? "$title: a School OS adapter module." : "$title: a School OS module.";
@@ -265,6 +273,8 @@ if ($lock instanceof stdClass) {
 
 file_put_contents("$root/CHANGELOG.md", "# Changelog\n\n## 0.1.0 (unreleased)\n\n- The first version of $package, made from ".TEMPLATE_PACKAGE.".\n");
 $kind = $adapterOnly ? 'adapter module' : 'module';
+// the README ships in the package, the guides and AGENTS.md do not (.gitattributes): its links point to the repository
+$source = "https://github.com/$repository/blob/main";
 file_put_contents("$root/README.md", <<<MD
     # $package
 
@@ -278,14 +288,15 @@ file_put_contents("$root/README.md", <<<MD
     ```
 
     The unit tests need no host. To see the module in a running School OS with a synthetic school (`bin/dev up`, after
-    a login to the host image's registry), read [docs/guide/dev-host.md](docs/guide/dev-host.md).
+    a login to the host image's registry), read [the development host's guide]($source/docs/guide/dev-host.md).
 
-    How a module is built, tested and released: [docs/guide/](docs/guide/README.md), and for an agent [AGENTS.md](AGENTS.md).
+    How a module is built, tested and released: [the module developer's guide]($source/docs/guide/README.md), and for an
+    agent [AGENTS.md]($source/AGENTS.md). They are in the repository, not in the released package.
 
     ## Release
 
     A pull request that raises `version` in composer.json and dates its CHANGELOG.md entry (`## X.Y.Z (YYYY-MM-DD)`) is
-    released by the repository's own workflow when it is merged (docs/guide/releasing.md).
+    released by the repository's own workflow when it is merged ([releasing]($source/docs/guide/releasing.md)).
 
     MD);
 
