@@ -1,0 +1,132 @@
+# The module's host trial: the module attached to a School OS host from this checkout, switched on, its compatibility
+# with the host (bin/dev check) and its host tests (tests/host/*Test.php, when it has some: bin/dev test-host), on the
+# dev host image pinned by dev/host.lock (the released, digest-pinned dev host: it does not expire, and no access to
+# the School OS repository is needed). Apart from the module's own CI (ci.yml: its tests on the released module API and
+# test kit, without a host).
+#
+# Impact-based, with one of four results (bin/host-trial-plan.sh; the check run "Host trial result"): passed, failed,
+# skipped (only the documentation or another workflow changed, or a trial of the same content on the same pinned host
+# passed before: that run is named; a skip is no pass) or not available (the image cannot be pulled: the repository
+# needs read access on the dev-host package, granted in its package settings, "Manage Actions access"). Never a gate:
+# neither a merge nor a release waits for it, and a newer dev host never turns it red: dev/host.lock is moved on purpose
+# (bin/dev pin, or Renovate).
+name: Host trial
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # whether the trial runs, on which host, or why not (bin/host-trial-plan.sh): run, skipped or not available
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      packages: read
+    outputs:
+      state: ${{ steps.plan.outputs.state }}
+      source: ${{ steps.plan.outputs.source }}
+      reason: ${{ steps.plan.outputs.reason }}
+      host: ${{ steps.plan.outputs.host }}
+      repository: ${{ steps.artifact.outputs.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # the pinned host artifact, among the read-only App's installations: the repository that holds it is the host
+      - id: artifact
+        if: vars.SOS_READ_APP_ID != ''
+        timeout-minutes: 3
+        env:
+          APP_ID: ${{ vars.SOS_READ_APP_ID }}
+          APP_KEY: ${{ secrets.SOS_READ_APP_PRIVATE_KEY }}
+        run: |
+          line="$(grep -svE '^\s*(#|$)' .github/host-artifact || :)"
+          [[ "$line" =~ ^[0-9a-f]{64}\ \ (school-os-host-[0-9a-f]{40})\.tar\.gz$ ]] || exit 0
+          artifact="${BASH_REMATCH[1]}"
+          b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+          now=$(date +%s)
+          unsigned="$(printf '{"alg":"RS256","typ":"JWT"}' | b64).$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now - 60)) $((now + 540)) "$APP_ID" | b64)"
+          jwt="$unsigned.$(printf '%s' "$unsigned" | openssl dgst -sha256 -sign <(printf '%s\n' "$APP_KEY") -binary | b64)"
+          api() { curl -fsS -H 'Accept: application/vnd.github+json' -H "Authorization: Bearer $1" "${@:2}"; }
+          for installation in $(api "$jwt" "$GITHUB_API_URL/app/installations?per_page=100" | jq -r '.[].id'); do
+            token="$(api "$jwt" -X POST -d '{"permissions":{"actions":"read"}}' \
+              "$GITHUB_API_URL/app/installations/$installation/access_tokens" | jq -r .token)"
+            echo "::add-mask::$token"
+            for repository in $(api "$token" "$GITHUB_API_URL/installation/repositories?per_page=100" | jq -r '.repositories[].full_name'); do
+              have="$(api "$token" "$GITHUB_API_URL/repos/$repository/actions/artifacts?name=$artifact&per_page=100" \
+                | jq '[.artifacts[] | select(.expired | not)] | length')"
+              if [ "$have" != 0 ]; then
+                { echo found=yes; echo "repository=$repository"; } >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            done
+          done
+          echo found=no >> "$GITHUB_OUTPUT"
+      - id: plan
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          IMAGE_TRIAL: '1'
+          HAVE_APP: ${{ vars.SOS_READ_APP_ID != '' && '1' || '0' }}
+          ARTIFACT_FOUND: ${{ steps.artifact.outputs.found }}
+        run: bin/host-trial-plan.sh plan
+
+  host:
+    needs: plan
+    if: needs.plan.outputs.state == 'run'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The dev host, with this module attached
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          bin/dev up
+      - name: Host trial on the dev host
+        timeout-minutes: 15
+        run: |
+          bin/dev check
+          if ls tests/host/*Test.php > /dev/null 2>&1; then bin/dev test-host; else echo 'no host tests (tests/host/*Test.php): attached, switched on and compatible'; fi
+
+  # the result, one of four: a check run "Host trial result" on the commit (passed, failed, skipped, not available)
+  result:
+    needs: [plan, host]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: bin/host-trial-plan.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          STATE: ${{ needs.plan.outputs.state }}
+          TRIAL: ${{ needs.host.result }}
+          REASON: ${{ needs.plan.outputs.reason }}
+          HOST: ${{ needs.plan.outputs.host }}
+        run: bin/host-trial-plan.sh result "$STATE" "$TRIAL" "$REASON" "$HOST"

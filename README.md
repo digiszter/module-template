@@ -42,6 +42,7 @@ development host, a private image pinned by digest in `dev/host.lock` (log in to
 | `dev/` | the development host's files: its pin (`host.lock`), settings overlay, synthetic secrets, sample data, mock vendor |
 | `bin/dev` | the development host's launcher |
 | `ci.sh` | the whole check, locally and in CI |
+| `.github/workflows/host-trial.yml` | the host trial on the pinned dev host image: attached, compatible, its host tests (`tests/host/`, if any); one result of passed, failed, skipped or not available (`bin/host-trial-plan.sh`) |
 | `bin/init.php` | makes a new module of the template (removes itself) |
 
 ## Compatibility
