@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 (2026-12-02)
+
+- The development host: `bin/dev` (the dev host 0.2.0 release's launcher) and `dev/host.lock` (its image by digest);
+  `bin/dev up` runs the module in a local School OS with a synthetic school. The guide tells how to get it, its
+  commands and its sample users; the README `bin/init.php` writes points to it.
 ## 0.1.1 (2026-12-02)
 
 - `bin/init.php`: a title with an apostrophe is escaped in the PHP strings; a title with quotes, backslashes, markup

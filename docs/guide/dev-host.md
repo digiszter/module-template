@@ -7,29 +7,45 @@ each role, the migrations on MySQL, the portals, the jobs, the adapter calling a
 installs the repository into a published host image with a synthetic school. Nothing of the host's source is needed:
 the image is pulled by digest.
 
-> **Status: not available yet.** The development host (its published image and its launcher, `bin/dev`) is not
-> released yet, and this template does not carry `bin/dev` or `dev/host.lock`: none of the commands below runs today.
-> Until it is released, develop and test the module without a host ([testing.md](testing.md)): `./ci.sh` checks
-> everything the CI checks. This chapter describes the interface the host is built to, so the files under `dev/` are
-> ready for it; when it is released, a release of this template brings `bin/dev` and the image's pin, and this note
-> goes. Its image must carry module-api 2.2 or newer for this template's bindings (`core.website_feed`).
+## Getting it
 
-## The commands (once the host is released)
+The host is a private container image, `ghcr.io/digiszter/dev-host`; an account that may read its repository may pull
+it. The repository carries its launcher, `bin/dev` (the dev host release's `bin-dev`, unchanged), and the image's pin,
+`dev/host.lock` (the release's `host.lock`: the image by digest). Log in to the registry once, with the GitHub CLI's
+own token (it needs `read:packages`; no personal access token):
 
 ```sh
-bin/dev pin <image ref>   # writes dev/host.lock: ghcr.io/digiszter/dev-host@sha256:… (the image this repository runs on)
-bin/dev up                # start: the host, its database, the synthetic school, the mock vendor
-bin/dev status            # what runs, the addresses, the logged-in users to pick
-bin/dev migrate           # the module's migrations (and the host's)
-bin/dev sample            # the module's sample data again (dev/sample-school/)
-bin/dev logs              # the host's and the module's logs
-bin/dev shell             # a shell in the host
-bin/dev check             # the host's module check: manifest, constructors, migrations, collisions
-bin/dev contracts         # the module against the host's contracts
-bin/dev test-host         # tests/host/*.php with the host's PHPUnit, if the module has any
-bin/dev reset             # a fresh database and school
-bin/dev down              # stop
+gh auth refresh -h github.com -s read:packages
+gh auth token | docker login ghcr.io -u "$(gh api user --jq .login)" --password-stdin
+bin/dev up
 ```
+
+The first `up` pulls the image and prepares the database, the synthetic school, the module and its sample data (a
+few minutes); later ones take seconds. It needs Docker with Compose v2, and its ports free (8180 staff, 8193 student
+portal, 8195 parent portal, 8443 the test https endpoint, 8444 the mock vendor, 8125 the mail catcher, 8306 MySQL;
+`.dev/env` may move them: `DEV_HOST_PORT_WEB=…`). A host whose module API this repository's requirement does not
+accept stops at `up` with both versions.
+
+## The commands
+
+```sh
+bin/dev up                # start: the host, its database, the synthetic school, the mock vendor; prints the addresses
+bin/dev status            # the services, the versions, the API compatibility, the migrations, the addresses
+bin/dev check             # the module API requirement (composer.json) against the host's (exit 1: not compatible)
+bin/dev migrate           # the module's new migrations (database/migrations/)
+bin/dev sample            # the module's sample data again (dev/sample-school/), on the loaded school
+bin/dev logs [app]        # the services' logs, or the host's own logs (app): the module's log channel among them
+bin/dev shell [command]   # a shell (or a command) in the host, as the web server's user
+bin/dev contracts         # the host's contracts (module API, test kit, integration contract) into .dev/contracts/
+bin/dev test-host         # tests/host/*Test.php with the host's PHPUnit, if the module has any
+bin/dev reset             # a fresh database and school
+bin/dev down              # stop; the data stays
+bin/dev pin <image ref>   # pin another image (a dev host release's tag or digest) in dev/host.lock
+```
+
+The synthetic school's users are in the header's DEV user switcher: an administrator, a teacher without rights, a
+homeroom teacher and an organiser (`bin/dev status` names them); a sample parent of two sample students logs in to the
+parent portal with a code that arrives in the mail catcher.
 
 The host's state is under `.dev/` (ignored by git). Commit `dev/host.lock`: everybody working on the module, and its
 CI if it runs the host, uses the same image.

@@ -59,8 +59,8 @@ in version order after the core's, and records them under the module's name (`<m
 - Keep the old and the new code working on the intermediate schema: dropping a column is two releases (first stop
   writing it and give it a default, then drop it).
 - Removing a module drops nothing: its tables and records stay until the operator decides.
-- The unit tests build the tables they need on SQLite (`PdoDatabase::sqlite()`); the development host will run the
-  real migrations on MySQL (`bin/dev migrate`, not released yet).
+- The unit tests build the tables they need on SQLite (`PdoDatabase::sqlite()`); the development host runs the
+  real migrations on MySQL (`bin/dev migrate`).
 
 ## Configuration
 

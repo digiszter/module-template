@@ -5,8 +5,8 @@
 A module's screens live in the host's frame and look like every other screen: the host gives the menu, the header,
 the title bar, the stylesheets, htmx, the toasts and the dialog. The module brings the page's content, its fragments
 and, where needed, a small stylesheet of its own. The live catalogue of the frame's components (buttons, tables,
-forms, cards, tabs, dialogs, icons) is the host's style guide page, `/styleguide`, on the development host (not
-released yet, [dev-host.md](dev-host.md)): use what it shows before writing your own CSS.
+forms, cards, tabs, dialogs, icons) is the host's style guide page, `/styleguide`, on the development host
+([dev-host.md](dev-host.md)): use what it shows before writing your own CSS.
 
 ## A screen
 
@@ -162,4 +162,4 @@ request.
 
 The unit tests render the views with the test kit (`RenderedPage`, `TestView`, `TestResponses`: [testing.md](testing.md));
 what they cannot see (the layout at 390 px and at desktop width, the dialog, the dark theme, a role's menu) you check
-in the development host with a browser (once it is released), as each role: a user with the right, one without, one with only the read right.
+in the development host with a browser, as each role: a user with the right, one without, one with only the read right.

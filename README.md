@@ -23,6 +23,12 @@ composer install
 `--without-adapter` keeps the business module only, `--adapter-only` the adapter only. Then read
 [the guide](docs/guide/README.md); an agent reads [AGENTS.md](AGENTS.md).
 
+## Run it in a School OS
+
+`bin/dev up` starts a local School OS with a synthetic school and this working copy installed in it, live: the
+development host, a private image pinned by digest in `dev/host.lock` (log in to its registry once:
+[docs/guide/dev-host.md](docs/guide/dev-host.md)).
+
 ## What is where
 
 | Path | What |
@@ -33,7 +39,8 @@ composer install
 | `docs/help/` | the users' help chapters |
 | `docs/guide/` | the module developer's guide |
 | `tests/` | the tests (`tests/Support/` the mock vendor) |
-| `dev/` | the development host's files: settings overlay, synthetic secrets, sample data, mock vendor |
+| `dev/` | the development host's files: its pin (`host.lock`), settings overlay, synthetic secrets, sample data, mock vendor |
+| `bin/dev` | the development host's launcher |
 | `ci.sh` | the whole check, locally and in CI |
 | `bin/init.php` | makes a new module of the template (removes itself) |
 
