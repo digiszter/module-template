@@ -9,7 +9,7 @@
 # passed before: that run is named; a skip is no pass) or not available (the image cannot be pulled: the repository
 # needs read access on the dev-host package, granted in its package settings, "Manage Actions access"). Never a gate:
 # neither a merge nor a release waits for it, and a newer dev host never turns it red: dev/host.lock is moved on purpose
-# (bin/dev pin, or Renovate).
+# (bin/dev pin).
 name: Host trial
 
 on:
