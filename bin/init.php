@@ -70,8 +70,10 @@ if (preg_match('/^[A-Z][A-Za-z0-9]*(\\\\[A-Z][A-Za-z0-9]*)+$/', $namespace) !== 
     || $namespace === TEMPLATE_NAMESPACE) {
     $fail('--namespace: a namespace of its own, at least Vendor\\Name (SchoolOs\\ is the module API\'s)');
 }
-if ($title === '' || mb_strlen($title) > 40 || preg_match('/[\x00-\x1F\x7F]/', $title) === 1) {
-    $fail('--title: 1–40 characters, one line');
+// the title lands in PHP strings, comments, views, help headers and Markdown: letters, digits, spaces and plain
+// punctuation only (an apostrophe is escaped in a PHP string; quotes, backslashes, markup and template signs are refused)
+if (preg_match("/^[\\p{L}\\p{N}][\\p{L}\\p{N} '’.,()–-]{0,39}$/u", $title) !== 1) {
+    $fail('--title: 1–40 characters: letters, digits, spaces and \' ’ . , ( ) – -, starting with a letter or digit');
 }
 if (preg_match('/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/', $portalKey) !== 1 || strlen($portalKey) < 2 || strlen($portalKey) > 40) {
     $fail('--portal-key: lower-case letters, digits and -, 2–40 characters');
@@ -174,6 +176,21 @@ $replace = [
 if ($adapterOnly) {
     $replace['NotesModule'] = 'AdapterModule';
 }
+// in a PHP file the title is escaped inside single-quoted strings ('Teacher\\'s notes'); elsewhere it is written as it is
+$replacePhp = static function (string $code) use ($replace, $title): string {
+    $inString = [TEMPLATE_TITLE => addcslashes($title, "'\\")] + $replace;
+    $out = '';
+    foreach (token_get_all($code) as $token) {
+        if (is_string($token)) {
+            $out .= $token;
+        } elseif ($token[0] === T_CONSTANT_ENCAPSED_STRING && str_starts_with($token[1], "'")) {
+            $out .= strtr($token[1], $inString);
+        } else {
+            $out .= strtr($token[1], $replace);
+        }
+    }
+    return $out;
+};
 $untouched = static function (string $relative): bool {
     foreach (UNTOUCHED as $path) {
         if ($relative === $path || str_starts_with($relative, "$path/")) {
@@ -208,7 +225,7 @@ foreach ($files as $relative) {
             $lines[] = $line;
         }
     }
-    $new = strtr(implode("\n", $lines), $replace);
+    $new = str_ends_with($relative, '.php') ? $replacePhp(implode("\n", $lines)) : strtr(implode("\n", $lines), $replace);
     if (count($lines) !== substr_count($text, "\n") + 1) {
         $new = (string) preg_replace("/\n{3,}/", "\n\n", $new);   // no gap where a block was
     }
@@ -258,8 +275,10 @@ file_put_contents("$root/README.md", <<<MD
     ```sh
     composer install
     ./ci.sh          # the tests, PHPStan, the module boundary: the same as the CI
-    bin/dev up       # the development host, with this module installed (docs/guide/dev-host.md)
     ```
+
+    The module is developed and tested without a host. Running it in a School OS host is described in
+    [docs/guide/dev-host.md](docs/guide/dev-host.md), with what is available today.
 
     How a module is built, tested and released: [docs/guide/](docs/guide/README.md), and for an agent [AGENTS.md](AGENTS.md).
 

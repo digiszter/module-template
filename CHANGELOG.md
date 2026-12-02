@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 (2026-12-02)
+
+- `bin/init.php`: a title with an apostrophe is escaped in the PHP strings; a title with quotes, backslashes, markup
+  or template signs is refused before anything changes.
+- The development host is marked as not released yet in the guide and in the README `bin/init.php` writes, which no
+  longer names `bin/dev`.
+
 ## 0.1.0 (2026-12-02)
 
 - The template of a School OS module package on module-api 2.2 and module-testkit 2.2: an example business module

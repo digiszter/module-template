@@ -28,7 +28,8 @@ needs: the new behaviour, the migrations (and what a destructive one loses), new
 
 A release is a merged pull request, nothing more:
 
-1. In the pull request: raise `version`, date its `CHANGELOG.md` entry.
+1. In the pull request: raise `version`, date its `CHANGELOG.md` entry, and refresh the lock's content hash
+   (`composer update --lock`: the version is part of it).
 2. CI is green (`.github/workflows/ci.yml`, `./ci.sh`), the review is done, merge.
 3. The push to `main` runs `.github/workflows/release.yml`: when that version has no GitHub Release yet, it runs
    `./ci.sh` again, builds the zip with `git archive` (without what `.gitattributes` marks `export-ignore`) and its

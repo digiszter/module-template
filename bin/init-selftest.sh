@@ -10,15 +10,17 @@ for mode in ${1:-default without-adapter adapter-only}; do
     copy="$work/$mode"
     mkdir "$copy"
     tar --exclude=./vendor --exclude=./.git --exclude=./.dev --exclude=./.phpunit.cache -cf - . | tar -xf - -C "$copy"
+    # an apostrophe in the title goes into PHP strings escaped (the default mode); the others take a plain one
     case $mode in
-        default) flag= ;;
-        *) flag="--$mode" ;;
+        default) flag= title="Teacher's trips – 2027" ;;
+        *) flag="--$mode" title='Kirándulások' ;;
     esac
     echo "== $mode"
     # shellcheck disable=SC2086
     php "$copy/bin/init.php" --name school_trips --package acme/school-trips --namespace 'Acme\SchoolTrips' \
-        --title 'Kirándulások' $flag
+        --title "$title" $flag
     (cd "$copy" && ./ci.sh)
+    find "$copy" -name '*.php' -not -path "$copy/vendor/*" | while read -r file; do php -l "$file" >/dev/null || exit 1; done
     php -r '
         $root = $argv[1];
         $skip = "~^(vendor|\.phpunit\.cache|docs/guide)/|^(AGENTS\.md|tests/RepositoryContentTest\.php|\.github/workflows/release\.yml)$~";
@@ -37,4 +39,16 @@ for mode in ${1:-default without-adapter adapter-only}; do
         }' "$copy"
     [ ! -e "$copy/bin/init.php" ] || { echo "bin/init.php is left"; exit 1; }
 done
+# a title that would break a file is refused before anything changes
+copy="$work/refused"
+mkdir "$copy"
+tar --exclude=./vendor --exclude=./.git --exclude=./.dev --exclude=./.phpunit.cache -cf - . | tar -xf - -C "$copy"
+for title in 'Say "hi"' 'Back\\slash' '<b>Bold</b>' '$price' '-dash first'; do
+    if php "$copy/bin/init.php" --name school_trips --package acme/school-trips --namespace 'Acme\SchoolTrips' \
+        --title "$title" 2>/dev/null; then
+        echo "the title $title was accepted"; exit 1
+    fi
+done
+grep -q '"name": "digiszter/module-template"' "$copy/composer.json" && [ -e "$copy/bin/init.php" ] \
+    || { echo "a refused title changed the copy"; exit 1; }
 echo "bin/init.php: every mode passes"
