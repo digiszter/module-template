@@ -1,0 +1,12 @@
+{
+  "posters": [
+    {
+      "id": "sports-day-2027",
+      "title": "Sportnap",
+      "image": "/posters/sports-day.png",
+      "version": "v1",
+      "from": "2027-05-02",
+      "until": "2027-05-10"
+    }
+  ]
+}

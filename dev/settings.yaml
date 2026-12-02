@@ -1,0 +1,46 @@
+# The development host's settings overlay of this module (`bin/dev`), read after the host's own configuration.
+# ${DEV_HOST_MOCK_URL} is the host's mock vendor (it serves dev/mock/ over https, ending in `/`, on the host's private
+# network: hence `lan: true`). The secrets are synthetic files of dev/secrets/, named with {secret: <file>}.
+modules:
+  example_notes:
+    enabled: true
+    # template:module-begin
+    retention_days: 365
+    # template:module-end
+    # template:adapter-begin
+    # the website's poster list for core.website_feed: dev/mock/posters/<instance>.json
+    posters_url: '${DEV_HOST_MOCK_URL}posters/{instance}.json'
+    # template:adapter-end
+
+# template:adapter-begin
+# the core's poster sync (the displays' posters) reads core.website_feed
+integrations:
+  website_feed:
+    enabled: true
+
+# template:adapter-end
+
+adapters:
+  # template:adapter-begin
+  # the core's function, bound to this module's adapter (WebsitePosters)
+  core:
+    website_feed:
+      default:
+        enabled: true
+        transport: in_process
+        provider: example_notes.posters
+        credentials:
+          - {secret: website_token}
+        endpoints:
+          - {url: '${DEV_HOST_MOCK_URL}', lan: true}
+        timeout: 10
+  # template:adapter-end
+  # template:module-begin
+  # the module's own function, bound to its adapter on synthetic data (no network)
+  example_notes:
+    note_feed:
+      default:
+        enabled: true
+        transport: in_process
+        provider: example_notes.sample_feed
+  # template:module-end

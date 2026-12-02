@@ -1,0 +1,274 @@
+<?php
+
+// Makes a repository created from the template a module of its own, once, before the first commit of its own:
+//
+//   php bin/init.php --name school_trips --package acme/school-trips --namespace 'Acme\SchoolTrips' \
+//       --title 'Kirándulások' [--portal-key kirandulasok] [--repository acme/school-trips] \
+//       [--without-adapter | --adapter-only]
+//
+// --name        the module's name (its configuration block, its tables' and rights' prefix, its function ids):
+//               lower-case letters, digits and _, 2–40 characters, starting with a letter
+// --package     the Composer package (vendor/name)
+// --namespace   the PHP namespace of src/ (the tests get <namespace>\Tests)
+// --title       the main module's title in the staff menu and on the portals (Hungarian, as the users see it)
+// --portal-key  the student and parent portal's address of the module (default: the name with - for _)
+// --repository  the GitHub repository (owner/name) for composer.json's homepage and support (default: the package)
+//
+// The modes: by default the example module with the example adapter; --without-adapter leaves the adapter out (a
+// business module only); --adapter-only keeps only the adapter (an adapter module: no screen, no table).
+//
+// It renames the example's identifiers, removes what the mode leaves out (the `template:module` and
+// `template:adapter` blocks), sets the version to 0.1.0 with an unreleased changelog, writes a README, keeps
+// composer.lock valid (its content hash) and removes itself. Then: composer install, ./ci.sh, git commit.
+// Plain PHP: no Composer needed.
+declare(strict_types=1);
+
+const TEMPLATE_PACKAGE = 'digiszter/module-template';
+const TEMPLATE_NAMESPACE = 'SchoolOsExample\\Notes';
+const TEMPLATE_NAME = 'example_notes';
+const TEMPLATE_PORTAL_KEY = 'peldamodul';
+const TEMPLATE_TITLE = 'Példamodul';
+// what is never rewritten: the guides describe the template's example as it is
+const UNTOUCHED = ['.git', 'vendor', '.dev', 'docs/guide', 'AGENTS.md', 'LICENSE', '.github/workflows/release.yml', 'tests/RepositoryContentTest.php'];
+
+$root = dirname(__DIR__);
+$options = getopt('', ['name:', 'package:', 'namespace:', 'title:', 'portal-key:', 'repository:', 'without-adapter', 'adapter-only', 'help']);
+if (isset($options['help']) || $options === false) {
+    fwrite(STDOUT, implode("\n", array_slice(explode("\n", (string) file_get_contents(__FILE__)), 2, 20))."\n");
+    exit(0);
+}
+$fail = static function (string $message): never {
+    fwrite(STDERR, "bin/init.php: $message\n");
+    exit(2);
+};
+$option = static fn (string $name): string => is_string($options[$name] ?? null) ? trim($options[$name]) : '';
+
+$composer = json_decode((string) file_get_contents("$root/composer.json"), true);
+if (!is_array($composer) || ($composer['name'] ?? '') !== TEMPLATE_PACKAGE) {
+    $fail('this repository is no longer the template (composer.json names another package): it runs once');
+}
+$name = $option('name');
+$package = $option('package');
+$namespace = trim($option('namespace'), '\\');
+$title = $option('title');
+$portalKey = $option('portal-key') !== '' ? $option('portal-key') : str_replace('_', '-', $name);
+$repository = $option('repository') !== '' ? $option('repository') : $package;
+$withoutAdapter = isset($options['without-adapter']);
+$adapterOnly = isset($options['adapter-only']);
+
+// the module API's own rules (Manifest, StudentPortalModule), so the host accepts what this writes
+if (preg_match('/^[a-z][a-z0-9_]{1,39}$/', $name) !== 1) {
+    $fail('--name: lower-case letters, digits and _, 2–40 characters, starting with a letter');
+}
+if ($name === TEMPLATE_NAME) {
+    $fail('--name: the module needs a name of its own');
+}
+if (preg_match('~^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$~', $package) !== 1 || $package === TEMPLATE_PACKAGE) {
+    $fail('--package: a Composer package name of its own (vendor/name)');
+}
+if (preg_match('/^[A-Z][A-Za-z0-9]*(\\\\[A-Z][A-Za-z0-9]*)+$/', $namespace) !== 1 || str_starts_with($namespace, 'SchoolOs\\')
+    || $namespace === TEMPLATE_NAMESPACE) {
+    $fail('--namespace: a namespace of its own, at least Vendor\\Name (SchoolOs\\ is the module API\'s)');
+}
+if ($title === '' || mb_strlen($title) > 40 || preg_match('/[\x00-\x1F\x7F]/', $title) === 1) {
+    $fail('--title: 1–40 characters, one line');
+}
+if (preg_match('/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/', $portalKey) !== 1 || strlen($portalKey) < 2 || strlen($portalKey) > 40) {
+    $fail('--portal-key: lower-case letters, digits and -, 2–40 characters');
+}
+if (preg_match('~^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$~', $repository) !== 1) {
+    $fail('--repository: owner/name');
+}
+if ($withoutAdapter && $adapterOnly) {
+    $fail('--without-adapter and --adapter-only exclude each other');
+}
+
+$remove = static function (string $path) use ($root): void {
+    $full = "$root/$path";
+    if (is_dir($full) && !is_link($full)) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($full, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST) as $item) {
+            assert($item instanceof SplFileInfo);
+            $item->isDir() && !$item->isLink() ? rmdir($item->getPathname()) : unlink($item->getPathname());
+        }
+        rmdir($full);
+    } elseif (file_exists($full) || is_link($full)) {
+        unlink($full);
+    }
+};
+
+// 1. what the mode leaves out
+$gone = ['bin/init.php', 'bin/init-selftest.sh', '.github/workflows/template.yml'];
+if ($withoutAdapter) {
+    array_push($gone, 'src/Adapter', 'tests/WebsitePostersTest.php', 'tests/Support/SyntheticWebsite.php', 'dev/mock/posters',
+        'dev/secrets/website_token');
+}
+if ($adapterOnly) {
+    foreach (glob("$root/src/*") ?: [] as $path) {
+        if (basename($path) !== 'Adapter') {
+            $gone[] = 'src/'.basename($path);
+        }
+    }
+    array_push($gone, 'tests/NotesModuleTest.php', 'tests/NoteFeedTest.php', 'database', 'public', 'docs/help', 'dev/sample-school',
+        'bin/push-notes.php');
+}
+foreach ($gone as $path) {
+    $remove($path);
+}
+$cut = $withoutAdapter ? 'adapter' : ($adapterOnly ? 'module' : null);
+
+// 2. the module class of an adapter module
+if ($adapterOnly) {
+    file_put_contents("$root/src/AdapterModule.php", <<<'PHP'
+        <?php
+
+        declare(strict_types=1);
+
+        namespace SchoolOsExample\Notes;
+
+        use SchoolOs\ModuleApi\Integration\IntegrationAdapter;
+        use SchoolOs\ModuleApi\Manifest;
+        use SchoolOs\ModuleApi\Module;
+        use SchoolOs\ModuleApi\Registrar;
+        use SchoolOs\ModuleApi\Settings\Setting;
+        use SchoolOs\ModuleApi\Website\WebsiteFeedSource;
+        use SchoolOsExample\Notes\Adapter\WebsitePosters;
+
+        /**
+         * An adapter module: an in-process adapter of an existing function (core.website_feed, {@see WebsitePosters}) and the
+         * setting it reads; no screen, no table. The installation binds it (adapters.core.website_feed.<instance>).
+         */
+        final class AdapterModule implements Module
+        {
+            public const NAME = 'example_notes';
+            /** The provider of its core.website_feed adapter ({@see WebsitePosters}). */
+            public const POSTERS = self::NAME.'.posters';
+
+            public function manifest(): Manifest
+            {
+                return new Manifest(self::NAME);
+            }
+
+            public function register(Registrar $registrar): void
+            {
+                // the host's poster sync calls it once the installation binds it; the host builds it per call, for the
+                // instance it serves
+                $registrar->integrationAdapter(new IntegrationAdapter(self::POSTERS, WebsiteFeedSource::FUNCTION, WebsiteFeedSource::VERSION, WebsitePosters::class));
+                $registrar->setting('posters_url', Setting::string()->pattern('~^(|https://[^\s/?#@]+/[^\s#]*)$~')->default('')
+                    ->example('https://www.example.org/posters/{instance}.json')
+                    ->describe('the website\'s poster list for core.website_feed; {instance} is the bound instance; the binding\'s endpoints allow it and the images'));
+            }
+        }
+
+        PHP);
+}
+
+// 3. the identifiers, the blocks of the mode, the file names
+$replace = [
+    TEMPLATE_NAMESPACE => $namespace,
+    TEMPLATE_NAME => $name,
+    str_replace('_', '-', TEMPLATE_NAME) => str_replace('_', '-', $name),
+    TEMPLATE_PORTAL_KEY => $portalKey,
+    TEMPLATE_TITLE => $title,
+];
+if ($adapterOnly) {
+    $replace['NotesModule'] = 'AdapterModule';
+}
+$untouched = static function (string $relative): bool {
+    foreach (UNTOUCHED as $path) {
+        if ($relative === $path || str_starts_with($relative, "$path/")) {
+            return true;
+        }
+    }
+    return false;
+};
+$files = [];
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)) as $file) {
+    assert($file instanceof SplFileInfo);
+    $relative = substr($file->getPathname(), strlen($root) + 1);
+    if ($file->isFile() && !$file->isLink() && !$untouched($relative) && !in_array($relative, ['composer.json', 'composer.lock'], true)) {
+        $files[] = $relative;
+    }
+}
+sort($files);
+foreach ($files as $relative) {
+    $path = "$root/$relative";
+    $text = (string) file_get_contents($path);
+    if (str_contains($text, "\0")) {
+        continue;   // an image
+    }
+    $lines = [];
+    $skipping = false;
+    foreach (explode("\n", $text) as $line) {
+        if (preg_match('/template:(module|adapter)-(begin|end)\b/', $line, $marker) === 1) {
+            $skipping = $marker[1] === $cut && $marker[2] === 'begin';
+            continue;
+        }
+        if (!$skipping) {
+            $lines[] = $line;
+        }
+    }
+    $new = strtr(implode("\n", $lines), $replace);
+    if (count($lines) !== substr_count($text, "\n") + 1) {
+        $new = (string) preg_replace("/\n{3,}/", "\n\n", $new);   // no gap where a block was
+    }
+    if ($new !== $text) {
+        file_put_contents($path, $new);
+    }
+    $renamed = strtr($relative, [TEMPLATE_NAME => $name, str_replace('_', '-', TEMPLATE_NAME) => str_replace('_', '-', $name)]);
+    if ($renamed !== $relative) {
+        rename($path, "$root/$renamed");
+    }
+}
+
+// 4. the package: composer.json, the lock's content hash, the changelog, the README
+$composer['name'] = $package;
+$composer['description'] = $adapterOnly ? "$title: a School OS adapter module." : "$title: a School OS module.";
+$composer['version'] = '0.1.0';
+$composer['homepage'] = "https://github.com/$repository";
+$composer['support'] = ['issues' => "https://github.com/$repository/issues", 'source' => "https://github.com/$repository"];
+$composer['autoload']['psr-4'] = [$namespace.'\\' => 'src/'];
+$composer['autoload-dev']['psr-4'] = [$namespace.'\\Tests\\' => 'tests/'];
+$composer['extra']['school-os-module'] = ['name' => $name, 'module' => $namespace.'\\'.($adapterOnly ? 'AdapterModule' : 'NotesModule')];
+file_put_contents("$root/composer.json", json_encode($composer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n");
+
+// Composer's own content hash of the lock (its Locker): the keys that decide the dependencies, sorted, as compact JSON
+// (decoded as objects: the lock's empty objects stay objects)
+$lock = json_decode((string) file_get_contents("$root/composer.lock"));
+if ($lock instanceof stdClass) {
+    $relevant = array_intersect_key($composer, array_flip(['name', 'version', 'require', 'require-dev', 'conflict', 'replace',
+        'provide', 'minimum-stability', 'prefer-stable', 'repositories', 'extra']));
+    if (isset($composer['config']['platform'])) {
+        $relevant['config']['platform'] = $composer['config']['platform'];
+    }
+    ksort($relevant);
+    $lock->{'content-hash'} = md5((string) json_encode($relevant, 0));
+    file_put_contents("$root/composer.lock", json_encode($lock, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n");
+}
+
+file_put_contents("$root/CHANGELOG.md", "# Changelog\n\n## 0.1.0 (unreleased)\n\n- The first version of $package, made from ".TEMPLATE_PACKAGE.".\n");
+$kind = $adapterOnly ? 'adapter module' : 'module';
+file_put_contents("$root/README.md", <<<MD
+    # $package
+
+    $title: a School OS $kind (`$name`), built on the module API and tested with its test kit.
+
+    ## Development
+
+    ```sh
+    composer install
+    ./ci.sh          # the tests, PHPStan, the module boundary: the same as the CI
+    bin/dev up       # the development host, with this module installed (docs/guide/dev-host.md)
+    ```
+
+    How a module is built, tested and released: [docs/guide/](docs/guide/README.md), and for an agent [AGENTS.md](AGENTS.md).
+
+    ## Release
+
+    A pull request that raises `version` in composer.json and dates its CHANGELOG.md entry (`## X.Y.Z (YYYY-MM-DD)`) is
+    released by the repository's own workflow when it is merged (docs/guide/releasing.md).
+
+    MD);
+
+fwrite(STDOUT, "$package ($name, $namespace) is ready".($withoutAdapter ? ', without the adapter' : ($adapterOnly ? ', the adapter only' : ''))
+    .". Next: composer install, ./ci.sh, then commit.\n");

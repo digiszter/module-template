@@ -1,0 +1,20 @@
+/* The example module on the student and the parent portal, published to /assets/modules/example_notes/portal.css
+   (Registrar::portalStylesheet()): the portal's own palette and button (.gomb). */
+.example-notes__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.example-notes__list li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 1rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: .75rem 0;
+    border-bottom: 1px solid var(--keret);
+}
+.example-notes__empty,
+.example-notes__done {
+    color: var(--halvany);
+}

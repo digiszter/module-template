@@ -1,0 +1,33 @@
+/* The example module's page stylesheet, published to /assets/modules/example_notes/notes.css. */
+.example-notes__empty {
+    color: var(--text-muted);
+}
+.example-notes__list li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 1rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: .5rem 0;
+}
+.example-notes__done {
+    color: var(--text-muted);
+}
+.example-notes__form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem 1rem;
+    align-items: flex-end;
+    margin-bottom: 1rem;
+}
+.example-notes__title {
+    display: flex;
+    flex: 1 1 16rem;
+    flex-direction: column;
+    gap: .25rem;
+}
+.example-notes__check {
+    display: flex;
+    gap: .5rem;
+    align-items: center;
+}

@@ -1,0 +1,11 @@
+# Changelog
+
+## 0.1.0 (2026-12-02)
+
+- The template of a School OS module package on module-api 2.2 and module-testkit 2.2: an example business module
+  (screens, a write form, rights, roles and permission bundles, tables and migrations, student and parent portal
+  modules, a notification, settings, a data lifecycle job, help chapters, an integration function with its adapters
+  and HTTPS handler) and an example in-process adapter of `core.website_feed` with a mock vendor and conformance tests.
+- `bin/init.php` makes a new module of it (its own names; `--without-adapter`, `--adapter-only`).
+- The module developer's guide (`docs/guide/`) and `AGENTS.md`, bound to the SDK version.
+- CI (`./ci.sh`) and the release workflow (a dated version bump on `main` → tag, zip, `SHA256SUMS`, GitHub Release).

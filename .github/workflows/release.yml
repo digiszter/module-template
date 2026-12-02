@@ -1,0 +1,121 @@
+# A release is made by a push to main whose composer.json version has no GitHub Release yet: a merged pull request that
+# bumps "version" and dates its CHANGELOG.md entry (`## X.Y.Z (YYYY-MM-DD)`). The run checks once more (./ci.sh), builds
+# the package (git archive, without the files .gitattributes marks export-ignore) and its SHA256SUMS, installs that zip
+# into an empty Composer project, creates the tag vX.Y.Z on that commit with the run's own token (a tag made so starts
+# no new run) and publishes the GitHub Release with the zip and SHA256SUMS. A version is released once and never
+# replaced: a run whose version already has a release, or whose entry is still `(unreleased)`, does nothing; a tag of
+# that version on another commit fails the run; a run that failed after tagging is completed by a rerun.
+# The package's name, its zip's name and its module class come from composer.json. A repository made from the template
+# releases nothing until bin/init.php has given the package its own name.
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Composer reads the release repositories through GitHub's API with the run's own token, not anonymously
+      COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ github.token }}"}}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: a version without a release
+        id: plan
+        run: |
+          name=$(jq -r .name composer.json)
+          if [ "$name" = digiszter/module-template ] && [ "$GITHUB_REPOSITORY" != digiszter/module-template ]; then
+            echo "the package still has the template's name: run bin/init.php first; nothing to do"; echo go=no >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          version=$(jq -r .version composer.json)
+          printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "composer.json has no X.Y.Z version"; exit 1; }
+          grep -q "^## $version " CHANGELOG.md || { echo "CHANGELOG.md has no entry for $version"; exit 1; }
+          if grep -q "^## $version (unreleased)" CHANGELOG.md; then
+            echo "$version is not released yet (CHANGELOG.md): nothing to do"; echo go=no >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/v$version")
+          case $code in
+            200) echo "v$version is released already: nothing to do"; echo go=no >> "$GITHUB_OUTPUT" ;;
+            404) printf 'go=yes\nversion=%s\npackage=%s\nbase=%s\nmodule=%s\n' "$version" "$name" "${name#*/}" \
+                   "$(jq -r '.extra["school-os-module"].module' composer.json)" >> "$GITHUB_OUTPUT" ;;
+            *) echo "the release v$version: HTTP $code"; exit 1 ;;
+          esac
+      - if: steps.plan.outputs.go == 'yes'
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          extensions: zip
+          coverage: none
+          tools: composer:v2
+      - if: steps.plan.outputs.go == 'yes'
+        run: ./ci.sh
+      - name: the package
+        if: steps.plan.outputs.go == 'yes'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          BASE: ${{ steps.plan.outputs.base }}
+        run: |
+          mkdir dist
+          git archive --format=zip --prefix="$BASE-$VERSION/" -o "dist/$BASE-$VERSION.zip" "$GITHUB_SHA"
+          (cd dist && sha256sum ./*.zip > SHA256SUMS)
+          cat dist/SHA256SUMS
+      # the zip as a consumer gets it: an empty project, the module API from its release repository
+      - name: the package installs
+        if: steps.plan.outputs.go == 'yes'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          PACKAGE: ${{ steps.plan.outputs.package }}
+          MODULE: ${{ steps.plan.outputs.module }}
+        run: |
+          consumer="$RUNNER_TEMP/consumer"
+          mkdir "$consumer"
+          jq -n --arg dist "$PWD/dist" '{repositories: [{type: "artifact", url: $dist},
+            {type: "vcs", url: "https://github.com/digiszter/module-api"}], "minimum-stability": "stable"}' > "$consumer/composer.json"
+          cd "$consumer"
+          composer require "$PACKAGE:$VERSION" --no-interaction --no-progress
+          php -r 'require "vendor/autoload.php"; exit(class_exists(getenv("MODULE")) ? 0 : 1);'
+      # Only now, as a release tag can be neither moved nor deleted: a failed check leaves no tag behind. A tag of this
+      # version on this commit (by a run that failed after tagging) is used as it is.
+      - name: tag the commit
+        if: steps.plan.outputs.go == 'yes'
+        env:
+          TAG: v${{ steps.plan.outputs.version }}
+        run: |
+          api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $GH_TOKEN" \
+            -d "{\"ref\":\"refs/tags/$TAG\",\"sha\":\"$GITHUB_SHA\"}" "$api/git/refs")
+          case $code in
+            201) echo "tagged $GITHUB_SHA as $TAG" ;;
+            422) echo "$TAG exists" ;;
+            *) echo "creating $TAG: HTTP $code"; exit 1 ;;
+          esac
+          ref=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$api/git/ref/tags/$TAG")
+          sha=$(printf '%s' "$ref" | jq -r .object.sha)
+          if [ "$(printf '%s' "$ref" | jq -r .object.type)" = tag ]; then
+            sha=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$api/git/tags/$sha" | jq -r .object.sha)
+          fi
+          [ "$sha" = "$GITHUB_SHA" ] || { echo "$TAG is on $sha, not on $GITHUB_SHA"; exit 1; }
+      - name: publish the release
+        if: steps.plan.outputs.go == 'yes'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          BASE: ${{ steps.plan.outputs.base }}
+        run: |
+          awk -v v="$VERSION" '/^## / { on = ($2 == v); next } on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          [ -s "$RUNNER_TEMP/notes.md" ] || { echo "CHANGELOG.md has no entry for $VERSION"; exit 1; }
+          gh release create "v$VERSION" --verify-tag --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
+            "dist/$BASE-$VERSION.zip" dist/SHA256SUMS

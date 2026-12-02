@@ -1,0 +1,54 @@
+{
+    "name": "digiszter/module-template",
+    "description": "The template of a School OS module package: an example module (screens, rights, tables, migrations, portals) and an example in-process adapter, built and tested on the released module API and its test kit.",
+    "type": "school-os-module",
+    "version": "0.1.0",
+    "license": "Apache-2.0",
+    "homepage": "https://github.com/digiszter/module-template",
+    "support": {
+        "issues": "https://github.com/digiszter/module-template/issues",
+        "source": "https://github.com/digiszter/module-template"
+    },
+    "keywords": [
+        "school-os",
+        "school-os-module"
+    ],
+    "require": {
+        "php": ">=8.3",
+        "school-os/module-api": "^2.2"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^11.0",
+        "school-os/module-testkit": "^2.2"
+    },
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/digiszter/module-api"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/digiszter/module-testkit"
+        }
+    ],
+    "autoload": {
+        "psr-4": {
+            "SchoolOsExample\\Notes\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "SchoolOsExample\\Notes\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "school-os-module": {
+            "name": "example_notes",
+            "module": "SchoolOsExample\\Notes\\NotesModule"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

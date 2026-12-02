@@ -1,0 +1,15 @@
+# Only what an installation needs goes into the package (git archive, the release zip and Composer's dist): the
+# development files stay in the repository.
+/.gitattributes export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/AGENTS.md export-ignore
+/bin export-ignore
+/ci.sh export-ignore
+/composer.lock export-ignore
+/dev export-ignore
+/docs/guide export-ignore
+/phpstan.neon.dist export-ignore
+/phpunit.xml.dist export-ignore
+/renovate.json export-ignore
+/tests export-ignore
