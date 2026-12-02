@@ -277,8 +277,8 @@ file_put_contents("$root/README.md", <<<MD
     ./ci.sh          # the tests, PHPStan, the module boundary: the same as the CI
     ```
 
-    The module is developed and tested without a host. Running it in a School OS host is described in
-    [docs/guide/dev-host.md](docs/guide/dev-host.md), with what is available today.
+    The unit tests need no host. To see the module in a running School OS with a synthetic school (`bin/dev up`, after
+    a login to the host image's registry), read [docs/guide/dev-host.md](docs/guide/dev-host.md).
 
     How a module is built, tested and released: [docs/guide/](docs/guide/README.md), and for an agent [AGENTS.md](AGENTS.md).
 

@@ -2,7 +2,7 @@
     "name": "digiszter/module-template",
     "description": "The template of a School OS module package: an example module (screens, rights, tables, migrations, portals) and an example in-process adapter, built and tested on the released module API and its test kit.",
     "type": "school-os-module",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "license": "Apache-2.0",
     "homepage": "https://github.com/digiszter/module-template",
     "support": {

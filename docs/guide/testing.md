@@ -44,7 +44,7 @@ vendor/bin/module-boundary             # only the API, Psr\, PHP and the module'
   which the test kit brings), assert the status, the HTML and the toast. Every role: a writer, a reader, one without the right.
   Wrong input: the `InvalidInput` and its message in the users' words.
 - **The services** on `PdoDatabase::sqlite()`: the rules, the edges (empty, the limit, a duplicate).
-- **The migrations** are SQL for the host's MySQL: the development host will run them (`bin/dev migrate`, [dev-host.md](dev-host.md)); keep the SQL of
+- **The migrations** are SQL for the host's MySQL: the development host runs them (`bin/dev migrate`, [dev-host.md](dev-host.md)); keep the SQL of
   the tests' SQLite tables in step with them.
 - **An adapter**: [adapters.md](adapters.md), „Testing an adapter”.
 - **A handler of a function**: `InboundConformance::problems($handler, $valid, $invalid, $committed)`.
@@ -61,7 +61,7 @@ vendor/bin/module-boundary             # only the API, Psr\, PHP and the module'
   `@return` shapes of the service methods; never lower the level or add a baseline.
 - **The boundary**: the report names the file, the line and the name; replace a host class with the API's port, an own
   HTTP call with `OutboundHttp`, a foreign table with a registration.
-- **In the host** (once the development host is released): the module's log channel (its `LoggerInterface`, `bin/dev logs`), the host's startup message for a
+- **In the host**: the module's log channel (its `LoggerInterface`, `bin/dev logs`), the host's startup message for a
   module that does not start, the HTTP status of a route (401 not logged in, 403 no right, 404 module off or unknown
   route, 422 `InvalidInput`), `bin/dev contracts` for a collision ([dev-host.md](dev-host.md)).
 - **An adapter in the host**: `Adapters::status()` says why it is unavailable (`unbound`, `disabled`,
