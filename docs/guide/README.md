@@ -27,7 +27,7 @@ The template carries two working examples, both on the released API and test kit
 3. `composer install`, `./ci.sh`: the tests, PHPStan at its strictest and the module boundary, the same as the CI.
 4. Build: the registrations in the module class, the handlers, the views, the migrations ([api.md](api.md),
    [ui.md](ui.md), [rights-data-config.md](rights-data-config.md), [adapters.md](adapters.md)).
-5. Test without a host ([testing.md](testing.md)); look at it in a running host ([dev-host.md](dev-host.md)).
+5. Test without a host ([testing.md](testing.md)); look at it in a running host once the development host is released ([dev-host.md](dev-host.md)).
 6. Release: raise the version, date the changelog entry, merge; the repository's own workflow tags and publishes
    ([releasing.md](releasing.md)).
 
@@ -43,6 +43,6 @@ The template carries two working examples, both on the released API and test kit
 | [adapters.md](adapters.md) | the integration contract: functions, adapters, instances and bindings, outbound HTTPS, credentials, failures, idempotency, compatibility |
 | [testing.md](testing.md) | the test kit, conformance checks, the boundary check, PHPStan, debugging |
 | [releasing.md](releasing.md) | versions, the changelog, the release workflow, dependency updates |
-| [dev-host.md](dev-host.md) | the development host: the module installed into a running School OS with a synthetic school |
+| [dev-host.md](dev-host.md) | the development host (not released yet): the module installed into a running School OS with a synthetic school |
 
 For an agent working in a module repository: [AGENTS.md](../../AGENTS.md).

@@ -7,11 +7,14 @@ each role, the migrations on MySQL, the portals, the jobs, the adapter calling a
 installs the repository into a published host image with a synthetic school. Nothing of the host's source is needed:
 the image is pulled by digest.
 
-> **Status.** The launcher, `bin/dev`, comes from the development host's repository (`github.com/digiszter/dev-host`,
-> its `examples/bin-dev`): copy it into `bin/dev` unchanged. The host image must carry module-api 2.2 or newer for
-> this template's bindings (`tls_pin`, `core.website_feed`); a 2.1 host refuses them at startup.
+> **Status: not available yet.** The development host (its published image and its launcher, `bin/dev`) is not
+> released yet, and this template does not carry `bin/dev` or `dev/host.lock`: none of the commands below runs today.
+> Until it is released, develop and test the module without a host ([testing.md](testing.md)): `./ci.sh` checks
+> everything the CI checks. This chapter describes the interface the host is built to, so the files under `dev/` are
+> ready for it; when it is released, a release of this template brings `bin/dev` and the image's pin, and this note
+> goes. Its image must carry module-api 2.2 or newer for this template's bindings (`core.website_feed`).
 
-## The commands
+## The commands (once the host is released)
 
 ```sh
 bin/dev pin <image ref>   # writes dev/host.lock: ghcr.io/digiszter/dev-host@sha256:… (the image this repository runs on)
