@@ -1,10 +1,25 @@
 # Changelog
 
+## 0.1.3 (2026-12-02)
+
+- `bin/init.php` puts `tests/RepositoryContentTest.php` into the module's tests namespace (its allow-list stays the
+  template's); `bin/init-selftest.sh` checks it in every mode.
+- The README `bin/init.php` writes links the guides and `AGENTS.md` in the module's own repository: the released package
+  does not carry them.
+- The example adapter's mock posters (`dev/mock/posters/`) are 1080×1920 portrait images, so the host takes them; their
+  versions are raised.
+- The guide: how to give the module's rights in the development host (the module's permission bundle), how to find and
+  start the poster sync (and the display sequence it needs), what the DEV switcher's entries are, that a changed
+  `dev/settings.yaml` needs `bin/dev down` and `bin/dev up`, what the mock vendor can and cannot answer, that
+  `FakeSettings` does not check a value against its pattern (and how to test the pattern), and that every change of
+  `composer.json` needs `composer update --lock`.
+
 ## 0.1.2 (2026-12-02)
 
 - The development host: `bin/dev` (the dev host 0.2.0 release's launcher) and `dev/host.lock` (its image by digest);
   `bin/dev up` runs the module in a local School OS with a synthetic school. The guide tells how to get it, its
   commands and its sample users; the README `bin/init.php` writes points to it.
+
 ## 0.1.1 (2026-12-02)
 
 - `bin/init.php`: a title with an apostrophe is escaped in the PHP strings; a title with quotes, backslashes, markup

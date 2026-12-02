@@ -44,8 +44,8 @@ final class WebsitePostersTest extends TestCase
 
         $this->assertTrue($list->complete);
         $this->assertSame([
-            ['open-day-2027', 'Nyílt nap', SyntheticWebsite::BASE.'posters/open-day.png', 'v1', '2027-01-10', '2027-01-20'],
-            ['concert-2027', 'Tavaszi hangverseny', SyntheticWebsite::BASE.'posters/concert.png', 'v3', '', '2027-03-25'],
+            ['open-day-2027', 'Nyílt nap', SyntheticWebsite::BASE.'posters/open-day.png', 'v2', '2027-01-10', '2027-01-20'],
+            ['concert-2027', 'Tavaszi hangverseny', SyntheticWebsite::BASE.'posters/concert.png', 'v4', '', '2027-03-25'],
         ], array_map(static fn (Poster $p): array => [$p->key, $p->title, $p->image, $p->fingerprint, $p->from, $p->until], $list->posters));
     }
 
@@ -144,6 +144,17 @@ final class WebsitePostersTest extends TestCase
             $this->assertSame(Outcome::PERMANENT, $e->outcome->kind);
         }
         $this->assertSame([], $website->calls);
+    }
+
+    public function testItsSettingTakesOnlyAnHttpsAddressOrNothing(): void
+    {
+        // FakeSettings hands a value over unchecked: the host checks it against the registered pattern at its start
+        $pattern = RecordingRegistrar::of(new NotesModule())->settings['posters_url']->pattern ?? '';
+
+        $this->assertSame(1, preg_match($pattern, self::LIST));
+        $this->assertSame(1, preg_match($pattern, ''), 'unset: the adapter reads nothing');
+        $this->assertSame(0, preg_match($pattern, 'http://www.example.org/posters/{instance}.json'), 'not https');
+        $this->assertSame(0, preg_match($pattern, 'https://www.example.org'), 'no path');
     }
 
     public function testItsRegistrationFitsTheCoresFunction(): void

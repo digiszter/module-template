@@ -4,7 +4,7 @@
       "id": "open-day-2027",
       "title": "Nyílt nap",
       "image": "/posters/open-day.png",
-      "version": "v1",
+      "version": "v2",
       "from": "2027-01-10",
       "until": "2027-01-20"
     },
@@ -12,7 +12,7 @@
       "id": "concert-2027",
       "title": "Tavaszi hangverseny",
       "image": "/posters/concert.png",
-      "version": "v3",
+      "version": "v4",
       "until": "2027-03-25"
     }
   ]

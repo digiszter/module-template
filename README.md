@@ -21,13 +21,13 @@ composer install
 ```
 
 `--without-adapter` keeps the business module only, `--adapter-only` the adapter only. Then read
-[the guide](docs/guide/README.md); an agent reads [AGENTS.md](AGENTS.md).
+[the guide](https://github.com/digiszter/module-template/blob/main/docs/guide/README.md); an agent reads [AGENTS.md](https://github.com/digiszter/module-template/blob/main/AGENTS.md).
 
 ## Run it in a School OS
 
 `bin/dev up` starts a local School OS with a synthetic school and this working copy installed in it, live: the
 development host, a private image pinned by digest in `dev/host.lock` (log in to its registry once:
-[docs/guide/dev-host.md](docs/guide/dev-host.md)).
+[docs/guide/dev-host.md](https://github.com/digiszter/module-template/blob/main/docs/guide/dev-host.md)).
 
 ## What is where
 

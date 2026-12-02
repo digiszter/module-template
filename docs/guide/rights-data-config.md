@@ -26,7 +26,8 @@ gives them to people, roles and positions.
   without a host, what the host would refuse.
 
 Check every handler with the roles that matter: a user with the right, one without it, one with only the read right,
-one holding the role and one not.
+one holding the role and one not. In the development host, nobody holds the module's rights at first, not even its administrator: approve
+the module's bundles and give them to the test users as [dev-host.md](dev-host.md#giving-the-modules-rights) shows.
 
 ## Data
 

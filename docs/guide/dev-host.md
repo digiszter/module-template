@@ -44,8 +44,12 @@ bin/dev pin <image ref>   # pin another image (a dev host release's tag or diges
 ```
 
 The synthetic school's users are in the header's DEV user switcher: an administrator, a teacher without rights, a
-homeroom teacher and an organiser (`bin/dev status` names them); a sample parent of two sample students logs in to the
-parent portal with a code that arrives in the mail catcher.
+homeroom teacher and an organiser (`bin/dev status` lists their e-mail addresses); a sample parent of two sample
+students logs in to the parent portal with a code that arrives in the mail catcher. The switcher shows names, not
+addresses, and lists every staff account of the school (the teachers as „<name> · tanár”): the administrator is
+„Fejlesztői admin”, the teacher without rights „Minta Tanár”; the homeroom teacher and the organiser have generated
+sample names like the other teachers. To see who you are, open your own page (your name in the header, „Saját
+beállítások”): it shows the account's e-mail address, the one `bin/dev status` lists.
 
 The host's state is under `.dev/` (ignored by git). Commit `dev/host.lock`: everybody working on the module, and its
 CI if it runs the host, uses the same image.
@@ -54,7 +58,8 @@ CI if it runs the host, uses the same image.
 
 - The repository is mounted read-only at `/workspace` and installed as a path package (a symlink): a change of a class,
   a view or a stylesheet is live on the next request; a new migration needs `bin/dev migrate`, a new registration a
-  reload of the page.
+  reload of the page. `dev/settings.yaml` and `dev/secrets/` are copied when the host starts: after a change of them,
+  `bin/dev down && bin/dev up` (an `up` of a running host keeps the old copy).
 - The module's block (`modules.<name>`) is switched on.
 - If the host image carries the same module built in (a module being moved out of a host), the repository's
   `bin/host-prepare.sh` is called first to take the built-in copy out of the way.
@@ -67,13 +72,28 @@ CI if it runs the host, uses the same image.
 | `dev/settings.yaml` | an overlay at the end of the host's configuration: the module's settings, integration switches, adapter bindings; `${DEV_HOST_MOCK_URL}` (`https://mock/`, a private address: `lan: true`) is filled in |
 | `dev/secrets/<name>` | the secrets the bindings name (`{secret: <name>}`); synthetic values only |
 | `dev/sample-school/<module>.php` | the module's sample data, loaded on a fresh database (and by `bin/dev sample`): a `SampleSchoolModule` returning the values it writes and loading them through the module's own classes, never by mail or notification |
-| `dev/mock/` | the mock vendor, served over https at `${DEV_HOST_MOCK_URL}`: a GET returns the file; a POST is logged and answered with `<path>.post.json` if there is one |
+| `dev/mock/` | the mock vendor, served over https at `${DEV_HOST_MOCK_URL}`: a GET returns the file (404 without it); a POST is logged and answered with `<path>.post.json` if there is one; a file `<path>.status` (a number) sets the status of that path's answer; every request is recorded (see „The mock vendor” below) |
 | `tests/host/*.php` | tests that need the real host, run by `bin/dev test-host` |
 
 The template's `dev/settings.yaml` switches the example on, binds `core.website_feed`'s `default` instance to the
 `example_notes.posters` adapter with the mock vendor's poster list (`dev/mock/posters/default.json` and its images)
 and a synthetic token, and binds the module's own `note_feed` to the sample adapter. The development host trusts its
 own certificate authority, so the mock's endpoint needs no `tls_pin`.
+
+## Giving the module's rights
+
+The module never grants a right, and the development host does not either: the administrator („Fejlesztői admin”)
+holds the host's rights, not the module's, so even it gets 403 on the module's screens until it is given them. Give
+them as an installation's rights admin does:
+
+1. Admin → Felhasználók → Szerepkörök, „Modulok ajánlott jogcsomagjai”: the module's permission bundles are listed
+   there as „Új ajánlat” ([rights-data-config.md](rights-data-config.md)).
+2. „Megnézem és jóváhagyom” shows the bundle's rights; „Jóváhagyom” makes it a role, without members.
+3. On the role's page, tick the members (the users of the DEV switcher) and save. Their rights hold from the next
+   request.
+
+Give the bundles to the users you test with, so that one holds the writer's rights, one only the reader's and one
+none of them.
 
 ## Looking at it
 
@@ -83,5 +103,42 @@ own certificate authority, so the mock's endpoint needs no `tls_pin`.
 - Click everything: every screen, button, dialog and state (empty, full, wrong input, the limit), at 390 px and at
   desktop width, in the light and the dark theme.
 - `/styleguide` is the host's live catalogue of the frame's components.
-- The adapter: run the host's poster sync (see `bin/dev status` for the job names) and look at the posters; change
-  `dev/mock/posters/default.json` to see an update, an unreadable entry, a vendor failure.
+- The adapter: see the poster sync below.
+
+## The adapter and the poster sync
+
+The host's website poster sync reads `core.website_feed` (the template's adapter, bound in `dev/settings.yaml`) and puts
+the posters into the InfoTV's display sequence named „Alap”. The synthetic school has no such sequence, and without it
+the sync stops with „Nincs „Alap” vetítési sor”. Once, as the administrator:
+
+1. InfoTV → Vetítési sorok → „Új vetítési sor”, named „Alap”, with at least one image of the media library; save.
+2. InfoTV → Média → „Frissítés most” runs the sync at once; its message counts the new, updated and removed posters, or
+   says why it failed. The posters are in the media list.
+
+The sync also runs as a scheduled job: it is the website poster sync in the host's job list,
+`bin/dev shell php bin/scheduler.php jobs` (`bin/dev status` does not list the jobs). The host takes a poster image of
+at least 1080×1920 px, portrait only; a smaller one is refused with the poster's id in the sync's message. Change
+`dev/mock/posters/default.json` to see an update (a new `version`), an entry it cannot read, or a vendor failure
+(below).
+
+## The mock vendor
+
+What can be tried in the host, at `${DEV_HOST_MOCK_URL}` (`dev/mock/`):
+
+- a missing list or image: an address without a file answers 404;
+- a malformed answer: not JSON, the wrong shape, an entry without a required field (edit the file);
+- an error status: a file next to it, `dev/mock/posters/default.json.status` with `503` in it, gives that status with the
+  file's body (remove it afterwards; never commit it);
+- the vendor down: stop the mock container (`docker stop` of the `mock` service `bin/dev status` lists, then
+  `docker start`): its name no longer resolves.
+
+What only the unit tests can show (`tests/WebsitePostersTest.php`, [adapters.md](adapters.md)): the mock checks no
+credential (it serves every request, so a missing or wrong credential is never refused), sends no header of its own
+(no `Retry-After` for a 429), and never times out.
+
+**The record shows the credential.** `${DEV_HOST_MOCK_URL}_dev/requests` (from your machine, the mock vendor's address
+`bin/dev up` prints) lists every request as the host sent it: its headers, its query and its body, with the binding's
+secret already put in for `{credential}`. Only the `Authorization` header is left out (the mock's web server does not
+pass it on); a credential in any other header, in the query or in the body is there in clear. So `dev/secrets/` holds
+synthetic values only: never a real vendor's token, and never a binding of the development host to a real vendor.
+

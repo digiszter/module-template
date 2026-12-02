@@ -29,12 +29,17 @@ needs: the new behaviour, the migrations (and what a destructive one loses), new
 A release is a merged pull request, nothing more:
 
 1. In the pull request: raise `version`, date its `CHANGELOG.md` entry, and refresh the lock's content hash
-   (`composer update --lock`: the version is part of it).
+   (`composer update --lock`).
 2. CI is green (`.github/workflows/ci.yml`, `./ci.sh`), the review is done, merge.
 3. The push to `main` runs `.github/workflows/release.yml`: when that version has no GitHub Release yet, it runs
    `./ci.sh` again, builds the zip with `git archive` (without what `.gitattributes` marks `export-ignore`) and its
    `SHA256SUMS`, installs the zip into an empty Composer project as a consumer would, tags the commit `vX.Y.Z` and
    publishes the release with the zip and `SHA256SUMS` and the changelog entry as notes.
+
+**After every change of `composer.json`**, not only a version bump, run `composer update --lock` and commit the new
+`composer.lock` with it: the lock carries a hash of what decides the dependencies (the name, the version, the
+requirements, the repositories, `extra`…), and `./ci.sh` stops at its first step, `composer validate`, while it is out
+of date. It changes no installed version, and it changes nothing when the hash is still right.
 
 A version is released once and never replaced: an `(unreleased)` entry or an existing release does nothing; a tag of
 the version on another commit fails the run; a run that failed after tagging completes on a rerun. Protect the
