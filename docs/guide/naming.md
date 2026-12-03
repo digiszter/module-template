@@ -19,8 +19,8 @@ git add -A && git commit -m "feat: start the school_trips module"
 ```
 
 `bin/init.php` is plain PHP (no Composer needed). It renames the example's identifiers in the code, the views, the
-migrations, the help chapters, the tests and the development files; removes what the mode leaves out; sets the version
-to 0.1.0 with an unreleased changelog entry; writes a new README; keeps `composer.lock` valid; and removes itself and
+migrations, the help chapters, the tests and the development files; removes what the mode leaves out; writes no
+version (the first release makes 0.1.0); writes a new README; keeps `composer.lock` valid; and removes itself and
 the template's own self-test. The example's class names (`NotesModule`, `Notes`, `NotesPage`…) stay: rename them as
 your domain needs, PHPStan and the tests show every place.
 

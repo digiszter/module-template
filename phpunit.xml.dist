@@ -5,10 +5,16 @@
          colors="true"
          failOnWarning="true"
          failOnRisky="true"
-         cacheDirectory=".phpunit.cache">
+         cacheDirectory=".phpunit.cache"
+         defaultTestSuite="example-notes">
     <testsuites>
         <testsuite name="example-notes">
             <directory>tests</directory>
+            <exclude>tests/ReleaseTest.php</exclude>
+        </testsuite>
+        <!-- bin/release.php's own tests: the template's check runs them (template.yml), a module's CI does not -->
+        <testsuite name="release">
+            <file>tests/ReleaseTest.php</file>
         </testsuite>
     </testsuites>
     <source>

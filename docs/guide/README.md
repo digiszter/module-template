@@ -28,8 +28,8 @@ The template carries two working examples, both on the released API and test kit
 4. Build: the registrations in the module class, the handlers, the views, the migrations ([api.md](api.md),
    [ui.md](ui.md), [rights-data-config.md](rights-data-config.md), [adapters.md](adapters.md)).
 5. Test without a host ([testing.md](testing.md)); look at it in a running host, the development host ([dev-host.md](dev-host.md): `bin/dev up`).
-6. Release: raise the version, date the changelog entry, merge; the repository's own workflow tags and publishes
-   ([releasing.md](releasing.md)).
+6. Release: merge. The repository's own workflow releases a change of the package by itself: the version and the
+   notes from the commits, the tag, the zip and its `SHA256SUMS` ([releasing.md](releasing.md)).
 
 ## The chapters
 

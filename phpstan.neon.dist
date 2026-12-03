@@ -5,3 +5,4 @@ parameters:
         - tests
     excludePaths:
         - src/views/*
+        - tests/ReleaseTest.php
