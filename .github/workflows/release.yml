@@ -181,9 +181,13 @@ jobs:
           TAG: ${{ steps.plan.outputs.tag }}
           BASE: ${{ steps.plan.outputs.base }}
           LEVEL: ${{ steps.plan.outputs.level }}
+          REASON: ${{ steps.plan.outputs.reason }}
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
-          if [ "$ACTION" = release ]; then
+          if [ "$REASON" = uninitialized ]; then
+            echo "### Nothing to release: the repository still has the template's name (run bin/init.php, commit and push)" \
+              >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$ACTION" = release ]; then
             { echo "### $TAG ($LEVEL${BASE:+ after $BASE}) of $SHA"; echo; cat "$RUNNER_TEMP/notes.md"; } >> "$GITHUB_STEP_SUMMARY"
           else
             echo "### Nothing to release: $SHA's package is the one of ${BASE:-no release}" >> "$GITHUB_STEP_SUMMARY"

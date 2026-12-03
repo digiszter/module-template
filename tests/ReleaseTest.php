@@ -219,7 +219,7 @@ final class ReleaseTest extends TestCase
         $this->assertSame('1.0.0', $this->plan(['v0.3.4'], ['--raise', 'major'])['out']['version']);
     }
 
-    public function testItRefusesAVersionInComposerJsonAndAnUninitializedCopyOfTheTemplate(): void
+    public function testItRefusesAVersionInComposerJsonAndReleasesNothingOfAnUninitializedCopyOfTheTemplate(): void
     {
         $this->write(['composer.json' => $this->composer(['version' => '0.1.0'])]);
         $this->commit('fix: a version by hand');
@@ -229,7 +229,11 @@ final class ReleaseTest extends TestCase
 
         $this->write(['composer.json' => $this->composer(['name' => 'digiszter/module-template'])]);
         $this->commit('fix: the template');
-        $this->assertSame(1, $this->plan([], ['--repository', 'acme/trips'])['exit'], 'a repository made from the template, not initialized');
+        $plan = $this->plan([], ['--repository', 'acme/trips']);
+        $this->assertSame(['exit' => 0, 'action' => 'none', 'reason' => 'uninitialized', 'verify' => ''],
+            ['exit' => $plan['exit']] + $this->only($plan, 'action', 'reason', 'verify'), 'a repository made from the template, not initialized: a green run');
+        $this->assertStringContainsString("::notice::the package still has the template's name: run bin/init.php", $plan['err']);
+        $this->assertSame('', $plan['notes']);
         $this->assertSame('0.1.0', $this->plan([], ['--repository', 'digiszter/module-template'])['out']['version'], 'the template itself');
     }
 

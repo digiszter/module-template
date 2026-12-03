@@ -105,7 +105,8 @@ run by hand switches it on again.
 
 A published version is never made again or replaced. A tag `vX.Y.Z` on another commit without a release (made by hand)
 is passed: the run takes the next patch and warns. A repository made from the template releases nothing until
-`bin/init.php` has given it its own package name (the run fails until then).
+`bin/init.php` has given it its own package name: its runs until then are green with a notice („the package still has
+the template's name”). Nothing is skipped by that: the first release after `bin/init.php` is 0.1.0 with everything.
 
 ## Protecting the releases
 

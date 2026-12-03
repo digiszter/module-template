@@ -20,7 +20,10 @@
 //         0.(y+1).0, anything else → 0.y.(z+1) (Composer's ^0.y stops at the next minor); --raise minor makes the
 //         next 0.y, only --raise major leaves 0.x (1.0.0). The first release is 0.1.0. A tag of the version on another
 //         commit is skipped (the next patch), one on REV is reused. Prints key=value lines (for GITHUB_OUTPUT; the
-//         rest goes to stderr) and writes the release notes to --notes.
+//         rest goes to stderr; verify/verify_sha: the release to verify and its commit, the last one when there is
+//         nothing to release) and writes the release notes to --notes. A pull request's merge whose title is the subject
+//         of one of its own commits adds no line of its own. A repository made from the template that still has the
+//         template's name releases nothing (action=none, reason=uninitialized) until bin/init.php has named it.
 // build   The package of REV as version X.Y.Z in DIR: `<name>-X.Y.Z.zip` (git archive of REV, its composer.json carrying
 //         the version, the files' times REV's) and SHA256SUMS; the same bytes for the same commit and version.
 declare(strict_types=1);
@@ -201,8 +204,13 @@ function plan(array $options): void
     $raise = RAISE[$options['raise'] ?? 'auto'] ?? fail('--raise: auto, minor or major');
     $composer = composerAt($sha) ?? fail('there is no composer.json');
     $package = is_string($composer['name'] ?? null) ? $composer['name'] : fail('composer.json has no name');
+    // a fresh repository made from the template: nothing of its own yet, so nothing is skipped; its first release
+    // after bin/init.php has everything
     if ($package === TEMPLATE_PACKAGE && ($options['repository'] ?? TEMPLATE_PACKAGE) !== TEMPLATE_PACKAGE) {
-        fail('the package still has the template\'s name: run bin/init.php, commit and push; nothing is released before');
+        emit(['package' => $package, 'action' => 'none', 'reason' => 'uninitialized', 'base' => '', 'verify' => '', 'verify_sha' => '']);
+        fwrite(STDERR, "::notice::the package still has the template's name: run bin/init.php, commit and push; nothing is released before\n");
+
+        return;
     }
     if (array_key_exists('version', $composer)) {
         fail('composer.json has a "version": the release tag is the version (Composer skips a tag that disagrees); remove it');
