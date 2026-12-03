@@ -25,8 +25,7 @@
   own PSR-4 namespace.
 - `require.school-os/module-api`: `^MAJOR.MINOR`, required. Composer refuses a module that does not fit the host's API
   before it is installed, and the host checks the constraint again at startup.
-- The template's `composer.json` has a `version` (the release workflow reads it); in an installation the version comes
-  from the release tag.
+- `composer.json` carries no `version`: a release's version is its tag ([releasing.md](releasing.md)).
 
 | Directory | What | Where it goes in the host |
 |---|---|---|

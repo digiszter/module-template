@@ -13,7 +13,7 @@ use SchoolOs\ModuleApi\Data\Database;
  * The note keepers' role: the staff accounts listed in the module's own table `example_notes_keepers`, and those the
  * installation gave the module's action right {@see NotesModule::MODERATE} (through an approved bundle, a position…: the
  * host's one rule, read through the {@see Permissions} port). They see the Visszaigazolások screen and may get the
- * parents' acknowledgements as a notification. The own table is the old way, the right the central one.
+ * parents' acknowledgements as a notification. The own table is the module's own list, the right the installation's.
  */
 final class NoteKeeper implements RoleRule
 {

@@ -284,20 +284,18 @@ file_put_contents("$root/README.md", <<<MD
 
     ```sh
     composer install
-    ./ci.sh          # the tests, PHPStan, the module boundary: the same as the CI
+    ./ci.sh          # the whole check, the same as CI: tests, PHPStan, the module boundary
+    bin/dev up       # a local School OS with a synthetic school and this working copy installed
     ```
 
-    The unit tests need no host. To see the module in a running School OS with a synthetic school (`bin/dev up`, after
-    a login to the host image's registry), read [the development host's guide]($source/docs/guide/dev-host.md).
-
-    How a module is built, tested and released: [the module developer's guide]($source/docs/guide/README.md), and for an
-    agent [AGENTS.md]($source/AGENTS.md). They are in the repository, not in the released package.
+    `bin/dev up` needs a login to the host image's registry once ([dev-host.md]($source/docs/guide/dev-host.md)). How a
+    module is built, tested and released: [the module developer's guide]($source/docs/guide/README.md); for an agent:
+    [AGENTS.md]($source/AGENTS.md).
 
     ## Release
 
-    A merged change of the package is released by the repository's own workflow: the version and the notes from the
-    commit messages (Conventional Commits), the tag, the zip and its SHA256SUMS; nothing is written by hand
-    ([releasing]($source/docs/guide/releasing.md)).
+    A merge to `main` that changes the package releases it: the version and the notes come from the Conventional Commits
+    subjects, nothing is written by hand ([releasing.md]($source/docs/guide/releasing.md)).
 
     MD);
 
