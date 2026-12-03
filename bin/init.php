@@ -12,15 +12,17 @@
 // --namespace   the PHP namespace of src/ (the tests get <namespace>\Tests)
 // --title       the main module's title in the staff menu and on the portals (Hungarian, as the users see it)
 // --portal-key  the student and parent portal's address of the module (default: the name with - for _)
-// --repository  the GitHub repository (owner/name) for composer.json's homepage and support (default: the package)
+// --repository  the GitHub repository (owner/name): composer.json's homepage and support, its immutable releases
+//               (default: the package)
 //
 // The modes: by default the example module with the example adapter; --without-adapter leaves the adapter out (a
 // business module only); --adapter-only keeps only the adapter (an adapter module: no screen, no table).
 //
 // It renames the example's identifiers, removes what the mode leaves out (the `template:module` and
 // `template:adapter` blocks), writes a README, keeps composer.lock valid (its content hash) and removes itself; it
-// writes no version (the release workflow does). Then: composer install, ./ci.sh, git commit.
-// Plain PHP: no Composer needed.
+// writes no version (the release workflow does). It switches the repository's immutable releases on with `gh` (an
+// owner's or admin's login); when it cannot, it says what to switch on and how. Then: composer install, ./ci.sh, git
+// commit. Plain PHP: no Composer needed.
 declare(strict_types=1);
 
 const TEMPLATE_PACKAGE = 'digiszter/module-template';
@@ -298,6 +300,28 @@ file_put_contents("$root/README.md", <<<MD
     ([releasing]($source/docs/guide/releasing.md)).
 
     MD);
+
+// 5. immutable releases on the repository (a published release's tag and files never change): gh's login must be an
+// owner's or admin's; without it (or without gh on the PATH: proc_open fails) the steps are printed, nothing fails
+$immutable = @proc_open(['gh', 'api', '-X', 'PUT', "repos/$repository/immutable-releases"], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+$why = 'gh is not installed';
+if (is_resource($immutable)) {
+    fclose($pipes[0]);
+    stream_get_contents($pipes[1]);
+    $error = trim((string) stream_get_contents($pipes[2]));
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    $status = proc_close($immutable);
+    $why = $status === 0 ? null : 'gh: '.($error !== '' ? strtok($error, "\n") : "exit $status");
+}
+if ($why === null) {
+    fwrite(STDOUT, "Immutable releases are on for $repository.\n");
+} else {
+    fwrite(STDOUT, "Immutable releases are NOT on for $repository ($why). An owner or admin of the repository switches them on once,\n"
+        ."before the first release: gh api -X PUT repos/$repository/immutable-releases, or on GitHub: Settings → General →\n"
+        ."Releases → \"Enable release immutability\". The repository is --repository's (default: the package); the release\n"
+        ."workflow warns on every release until they are on.\n");
+}
 
 fwrite(STDOUT, "$package ($name, $namespace) is ready".($withoutAdapter ? ', without the adapter' : ($adapterOnly ? ', the adapter only' : ''))
     .". Next: composer install, ./ci.sh, then commit.\n");

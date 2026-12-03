@@ -114,8 +114,10 @@ the template's name”). Nothing is skipped by that: the first release after `bi
 
 Once per repository, by an owner (Settings):
 
-- **Immutable releases** (General → Releases → „Enable release immutability”): a published release's tag and files can
-  no longer be changed or deleted. The workflow warns on every release while it is off.
+- **Immutable releases** (General → Releases → „Enable release immutability”, or `gh api -X PUT
+  repos/OWNER/REPO/immutable-releases`): a published release's tag and files can no longer be changed or deleted.
+  `bin/init.php` switches them on when its `gh` login may (an owner or admin), and prints these steps when it cannot.
+  The workflow warns on every release while it is off.
 - **A tag ruleset** for `refs/tags/v*`: restrict updates and deletions, no bypass (the workflow only creates tags, by
   publishing a release).
 - **A branch ruleset** for `main`: pull requests only, the `check` job required.
