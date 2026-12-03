@@ -43,6 +43,7 @@ development host, a private image pinned by digest in `dev/host.lock` (log in to
 | `bin/dev` | the development host's launcher |
 | `ci.sh` | the whole check, locally and in CI |
 | `.github/workflows/host-trial.yml` | the host trial on the pinned dev host image: attached, compatible, its host tests (`tests/host/`, if any); one result of passed, failed, skipped or not available (`bin/host-trial-plan.sh`) |
+| `.github/workflows/release.yml`, `bin/release.php` | the release: a merged change of the package is released by itself, its version and notes from the commits ([releasing](https://github.com/digiszter/module-template/blob/main/docs/guide/releasing.md)) |
 | `bin/init.php` | makes a new module of the template (removes itself) |
 
 ## Compatibility

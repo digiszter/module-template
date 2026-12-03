@@ -18,8 +18,8 @@
 // business module only); --adapter-only keeps only the adapter (an adapter module: no screen, no table).
 //
 // It renames the example's identifiers, removes what the mode leaves out (the `template:module` and
-// `template:adapter` blocks), sets the version to 0.1.0 with an unreleased changelog, writes a README, keeps
-// composer.lock valid (its content hash) and removes itself. Then: composer install, ./ci.sh, git commit.
+// `template:adapter` blocks), writes a README, keeps composer.lock valid (its content hash) and removes itself; it
+// writes no version (the release workflow does). Then: composer install, ./ci.sh, git commit.
 // Plain PHP: no Composer needed.
 declare(strict_types=1);
 
@@ -246,10 +246,9 @@ if (is_file($contentTest)) {
         (string) file_get_contents($contentTest)));
 }
 
-// 4. the package: composer.json, the lock's content hash, the changelog, the README
+// 4. the package: composer.json (no version: a release's version is its tag), the lock's content hash, the README
 $composer['name'] = $package;
 $composer['description'] = $adapterOnly ? "$title: a School OS adapter module." : "$title: a School OS module.";
-$composer['version'] = '0.1.0';
 $composer['homepage'] = "https://github.com/$repository";
 $composer['support'] = ['issues' => "https://github.com/$repository/issues", 'source' => "https://github.com/$repository"];
 $composer['autoload']['psr-4'] = [$namespace.'\\' => 'src/'];
@@ -271,9 +270,8 @@ if ($lock instanceof stdClass) {
     file_put_contents("$root/composer.lock", json_encode($lock, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n");
 }
 
-file_put_contents("$root/CHANGELOG.md", "# Changelog\n\n## 0.1.0 (unreleased)\n\n- The first version of $package, made from ".TEMPLATE_PACKAGE.".\n");
 $kind = $adapterOnly ? 'adapter module' : 'module';
-// the README ships in the package, the guides and AGENTS.md do not (.gitattributes): its links point to the repository
+// the README, the guides and AGENTS.md stay in the repository, out of the package (.gitattributes): absolute links
 $source = "https://github.com/$repository/blob/main";
 file_put_contents("$root/README.md", <<<MD
     # $package
@@ -295,8 +293,9 @@ file_put_contents("$root/README.md", <<<MD
 
     ## Release
 
-    A pull request that raises `version` in composer.json and dates its CHANGELOG.md entry (`## X.Y.Z (YYYY-MM-DD)`) is
-    released by the repository's own workflow when it is merged ([releasing]($source/docs/guide/releasing.md)).
+    A merged change of the package is released by the repository's own workflow: the version and the notes from the
+    commit messages (Conventional Commits), the tag, the zip and its SHA256SUMS; nothing is written by hand
+    ([releasing]($source/docs/guide/releasing.md)).
 
     MD);
 

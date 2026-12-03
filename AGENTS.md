@@ -52,12 +52,13 @@ this repository, in `vendor/school-os/module-api/src/` (every class documented i
    service's rules and edges; an adapter its conformance check and every failure.
 3. A user-visible change updates its help chapter (`docs/help/`) and, when the development host is available, is
    clicked through there as every role, at 390 px and desktop width ([dev-host.md](docs/guide/dev-host.md)).
-4. A release-worthy change raises `composer.json`'s `version` and dates or adds its `CHANGELOG.md` entry
-   ([releasing.md](docs/guide/releasing.md)); the operator's steps (migrations, new settings) are in the entry.
+4. No version and no changelog entry by hand: the release workflow makes them from the commits
+   ([releasing.md](docs/guide/releasing.md)). The commit's subject is the release note: its type is the version
+   (`fix:`, `feat:`, `!` for what breaks an installation), its text what an operator needs (a new setting by name).
 5. Raising the SDK updates the guides' SDK line with the lock (`tests/GuideVersionTest.php`).
 
 ## Commits and pull requests
 
 One English Conventional Commits line per commit (`feat: …`, `fix: …`, `docs: …`), no body. Pull requests target
-`main`; the release workflow publishes a merged version bump by itself. Never force-push `main`, never move or delete
-a `v*` tag.
+`main`; the release workflow releases a merged change of the package by itself. Never force-push `main`, never make,
+move or delete a `v*` tag by hand.

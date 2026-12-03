@@ -3,5 +3,6 @@ parameters:
     paths:
         - src
         - tests
+        - bin/release.php
     excludePaths:
         - src/views/*

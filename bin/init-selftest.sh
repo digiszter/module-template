@@ -44,6 +44,8 @@ for mode in ${1:-default without-adapter adapter-only}; do
     grep -qF 'module-template' "$copy/tests/RepositoryContentTest.php" \
         || { echo "tests/RepositoryContentTest.php lost its allow-list"; exit 1; }
     [ ! -e "$copy/bin/init.php" ] || { echo "bin/init.php is left"; exit 1; }
+    # no version written: the release workflow's tag is the version
+    ! grep -q '"version"' "$copy/composer.json" || { echo "composer.json has a version"; exit 1; }
 done
 # a title that would break a file is refused before anything changes
 copy="$work/refused"

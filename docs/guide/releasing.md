@@ -2,51 +2,116 @@
 
 > SDK: module-api 2.2, module-testkit 2.2
 
-## The module's version
+A release is made by the repository's own workflow (`.github/workflows/release.yml`), from what is merged: nobody
+writes a version, a changelog entry, a tag or a hash. What a person decides is in the commits: the change itself, and
+its Conventional Commits type, which the review checks like the rest of the change.
 
-A module follows Semantic Versioning on what an installation sees:
+## What needs a release
 
-| Change | Version |
+The package is what `git archive` puts in by `.gitattributes`: what an installation runs. A change of it is released,
+a change of anything else is not. The workflow compares the package's content at main's newest commit with the last
+published release's (every file's content; `composer.json` without what Composer ignores in an installed package), not
+file names, versions or changelog lines.
+
+| Released | Not released |
 |---|---|
-| a fix, a text, a style, an internal refactor | patch |
-| a new screen, setting with a default, route, job, adapter or capability; an additive migration | minor |
-| a removed or renamed screen, right, route, setting or table; a required new setting; a destructive migration; a raised API major or PHP floor | major |
+| the code (`src/`, its views), the migrations (`database/`), the static files (`public/`), the help chapters (`docs/help/`), `LICENSE` | the tests, the guide (`docs/guide/`), `README.md`, `AGENTS.md`, `CHANGELOG.md` |
+| `composer.json`: the name, the type, `require` (the API's range, PHP), `autoload`, `extra` (the module), the description | `composer.lock` (Renovate's updates too), `require-dev`, `autoload-dev`, `config`, `repositories`, the scripts |
+| a changed `.gitattributes` that puts a file in or takes one out | CI (`.github/`), `ci.sh`, `bin/`, `dev/`, the PHPStan and PHPUnit configuration, `renovate.json` |
 
-The version is `composer.json`'s `version`, and its entry in `CHANGELOG.md`:
+The lock is CI's: it says which API the tests ran on, an installation resolves its own. A new API or test kit release
+is a CI run here, never a release: the module asks for the API by range (`^2.2`), and only a change of that range is a
+release.
 
-```markdown
-## 1.2.0 (2026-12-02)
+## The version
 
-- New: a parent can acknowledge a note on the parent portal.
-- Migration: 202612020900_acknowledgements (additive).
+Semantic Versioning on what an installation sees. Each commit since the last release that changes the package counts
+by its subject (merge commits do not; a squash merge's subject is the pull request's title):
+
+| Change | Commit | Level |
+|---|---|---|
+| a fix, a text, a style, an internal refactor | `fix: …`, `refactor: …`, `chore: …`, any other type | fix |
+| a new screen, setting with a default, route, job, adapter or capability; an additive migration | `feat: …` | feature |
+| a removed or renamed screen, right, route, setting or table; a required new setting; a destructive migration; a raised API major or PHP floor | `feat!: …`, `fix!: …` (any type with `!`) | breaking |
+
+The content raises it by itself: a new migration marked `-- destructive: …` breaks, a changed `require` is at least a
+feature. A subject without a type counts as a fix, with a warning in the run. The largest level moves the version:
+
+| Last release | fix | feature | breaking |
+|---|---|---|---|
+| 1.0.0 and above, `X.Y.Z` | `X.Y.(Z+1)` | `X.(Y+1).0` | `(X+1).0.0` |
+| 0.x, `0.Y.Z` | `0.Y.(Z+1)` | `0.Y.(Z+1)` | `0.(Y+1).0` |
+| none yet | 0.1.0 | 0.1.0 | 0.1.0 |
+
+On 0.x only a breaking change moves the minor, as Composer's `^0.Y` stops there: an installation's `^0.1` takes every
+fix and feature, never a break. 1.0.0 is a decision: run the workflow by hand (Actions → release → Run workflow) with
+`raise: major`; `raise: minor` makes the next 0.Y on purpose. Both release an unchanged package too.
+
+What the merge will release, before it (`gh` reads the releases):
+
+```sh
+php bin/release.php plan --releases <(gh release list --json tagName,isDraft,isPrerelease)
 ```
-
-`## X.Y.Z (unreleased)` while it is being built; the date when it is released. Write what an installation's operator
-needs: the new behaviour, the migrations (and what a destructive one loses), new settings and their defaults.
 
 ## Releasing
 
-A release is a merged pull request, nothing more:
+A merge to `main`. When CI passes on it, the workflow:
 
-1. In the pull request: raise `version`, date its `CHANGELOG.md` entry, and refresh the lock's content hash
-   (`composer update --lock`).
-2. CI is green (`.github/workflows/ci.yml`, `./ci.sh`), the review is done, merge.
-3. The push to `main` runs `.github/workflows/release.yml`: when that version has no GitHub Release yet, it runs
-   `./ci.sh` again, builds the zip with `git archive` (without what `.gitattributes` marks `export-ignore`) and its
-   `SHA256SUMS`, installs the zip into an empty Composer project as a consumer would, tags the commit `vX.Y.Z` and
-   publishes the release with the zip and `SHA256SUMS` and the changelog entry as notes.
+1. takes main's newest commit whose CI passed (whatever order the runs end in);
+2. compares its package with the last published release's (`bin/release.php plan`): the same, nothing to release
+   (a green run that says so); different, the version as above and the notes: the subjects of the commits that changed
+   the package, the new migrations;
+3. builds the zip (`<name>-X.Y.Z.zip`: the package, the version written into its `composer.json` only) and
+   `SHA256SUMS`, the same bytes for the same commit (`bin/release.php build`);
+4. installs it into an empty Composer project twice: from the zip, and from the tag of a git repository, as an
+   installation takes it;
+5. makes a draft release with both files, reads them back, and only then publishes it: that makes the tag `vX.Y.Z` on
+   the commit;
+6. verifies the published release: its tag on the commit, its files against `SHA256SUMS` and GitHub's digests.
 
-**After every change of `composer.json`**, not only a version bump, run `composer update --lock` and commit the new
-`composer.lock` with it: the lock carries a hash of what decides the dependencies (the name, the version, the
-requirements, the repositories, `extra`…), and `./ci.sh` stops at its first step, `composer validate`, while it is out
-of date. It changes no installed version, and it changes nothing when the hash is still right.
+The version is only the tag's. `composer.json` carries none (the run fails if it does: Composer skips a tag whose
+`composer.json` names another version); an installation's Composer reads it from the tag, the zip has it written in.
+The changelog is the releases' notes, one release per version. `CHANGELOG.md` says so, and its one heading,
+`0.0.0 (the working copy)`, is the development host's version of the working copy (`bin/dev` reads it there); never
+edit it into a version.
 
-A version is released once and never replaced: an `(unreleased)` entry or an existing release does nothing; a tag of
-the version on another commit fails the run; a run that failed after tagging completes on a rerun. Protect the
-repository so: `main` only through pull requests with the `check` job required, `v*` tags neither moved nor deleted.
+A joint release of several changes is one pull request with them, or their merges in a row: each run releases what has
+gathered on main since the last release, so nothing waits unseen.
 
-An installation uses the release through the tag (`composer require <package>:^1.2` with the repository as a `vcs`
-source); Composer verifies the module's API constraint against the host's API before anything is installed.
+**After every change of `composer.json`**, run `composer update --lock` and commit the new `composer.lock` with it: the
+lock carries a hash of what decides the dependencies (the name, the requirements, the repositories, `extra`…), and
+`./ci.sh` stops at its first step, `composer validate`, while it is out of date. It changes no installed version.
+
+## When a run fails or stops
+
+A red release run is a change that is not released: it says why. Every stop is completed by running it again (Re-run
+jobs), by the next merge's run, or by the daily run (04:23 UTC), which also covers a merge whose CI never started (it
+runs `./ci.sh` itself then):
+
+- stopped before publishing: nothing is public; a draft it left is made again;
+- stopped after publishing: the release is verified again;
+- a run of an older commit, late or repeated: that commit is in a release already, nothing to do.
+
+A published version is never made again or replaced. A tag `vX.Y.Z` on another commit without a release (made by hand)
+is passed: the run takes the next patch and warns. A repository made from the template releases nothing until
+`bin/init.php` has given it its own package name (the run fails until then).
+
+## Protecting the releases
+
+Once per repository, by an owner (Settings):
+
+- **Immutable releases** (General → Releases → „Enable release immutability”): a published release's tag and files can
+  no longer be changed or deleted. The workflow warns on every release while it is off.
+- **A tag ruleset** for `refs/tags/v*`: restrict updates and deletions, no bypass (the workflow only creates tags, by
+  publishing a release).
+- **A branch ruleset** for `main`: pull requests only, the `check` job required.
+
+On a private repository of a free organisation plan rulesets are not available; the workflow never moves, deletes or
+reuses a tag either way.
+
+An installation takes a release by its tag (`composer require <package>:^1.2` with the repository as a `vcs` source)
+or as the zip checked against `SHA256SUMS`; Composer verifies the module's API constraint against the host's API before
+anything is installed.
 
 ## The API and the test kit
 
@@ -62,8 +127,8 @@ Raising the SDK is a change of its own:
 2. Read the API's changelog; use what you need.
 3. The guides' SDK line (`> SDK: module-api 2.3, module-testkit 2.3`) follows the lock (`tests/GuideVersionTest.php`
    fails until it does); check what the new minor changed in them.
-4. The module's own version: raising the API's minimum is a minor of the module (installations on an older host cannot
-   take it), a new API major is a major.
+4. The module's own version follows: a raised API minimum is a feature (installations on an older host cannot take
+   it); a new API major breaks, so its commit has a `!`.
 5. The README's compatibility table gets the new line.
 
 Renovate (`renovate.json`) keeps the CI actions and the Composer development tools current and merges the non-major
