@@ -7,7 +7,7 @@ namespace SchoolOsExample\Notes\Tests;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The release workflow's decisions (bin/release.php) on a synthetic package's git history: what is released and as
+ * What the release workflow decides (bin/release.php) on a synthetic package's git history: what is released and as
  * which version, what is not, and the package it builds. The releases are given as `gh release list` gives them.
  */
 final class ReleaseTest extends TestCase

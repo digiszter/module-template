@@ -39,7 +39,7 @@ The guides (`docs/guide/`, `AGENTS.md`) are not rewritten: they describe the tem
 | Identifier | Rule | Where it appears |
 |---|---|---|
 | module name (`--name`) | `^[a-z][a-z0-9_]{1,39}$` | `extra.school-os-module.name`, `Manifest::$name`, the configuration block `modules.<name>`, the log channel, `/assets/modules/<name>/`, the migrations' records (`<name>/<version>`) |
-| module code | the same rule; by default the name | where the host stores the module's data (editable settings, notification codes, direct mail kinds `<code>/<kind>`); only a module moved from an older place keeps an old code (`new Manifest($name, $tables, code: …)`) |
+| module code | the same rule; by default the name | where the host stores the module's data (editable settings, notification codes, direct mail kinds `<code>/<kind>`); a module whose data is stored under another code names it (`new Manifest($name, $tables, code: …)`) |
 | table | `^[a-z][a-z0-9_]{0,63}$`, listed in the manifest | start every table with the module name: a table another module or the core has is a startup error |
 | screen key | `^[a-z][a-z0-9_]{1,61}$` (room for `_o`, `_i`) | the URL, the read right `<key>_o` and the write right `<key>_i`; start it with the module name |
 | action right | the same rule | `MainModule`'s rights, `Permission`; start it with the module name |

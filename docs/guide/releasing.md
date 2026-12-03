@@ -46,7 +46,7 @@ feature. A subject without a type counts as a fix, with a warning in the run. Th
 | none yet | 0.1.0 | 0.1.0 | 0.1.0 |
 
 On 0.x only a breaking change moves the minor, as Composer's `^0.Y` stops there: an installation's `^0.1` takes every
-fix and feature, never a break. 1.0.0 is a decision: run the workflow by hand (Actions → release → Run workflow) with
+fix and feature, never a break. 1.0.0 is chosen by hand: run the workflow (Actions → release → Run workflow) with
 `raise: major`; `raise: minor` makes the next 0.Y on purpose. Both release an unchanged package too.
 
 What the merge will release, before it (`gh` reads the releases):

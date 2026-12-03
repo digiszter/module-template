@@ -1,7 +1,7 @@
 <?php
 
-// The release workflow's decisions and its package (.github/workflows/release.yml), from the git history alone: no
-// version, changelog entry or hash is written by hand anywhere.
+// What the release workflow decides and the package it builds (.github/workflows/release.yml), from the git history
+// alone: no version, changelog entry or hash is written by hand anywhere.
 //
 //   php bin/release.php plan --releases FILE [--sha REV] [--repository OWNER/NAME] [--raise auto|minor|major] [--notes FILE]
 //   php bin/release.php build --version X.Y.Z --out DIR [--sha REV]
