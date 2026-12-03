@@ -70,7 +70,8 @@ final class ReleaseTest extends TestCase
     public function testWhatTheInstallationDoesNotGetIsNotReleased(): void
     {
         $this->release('0.1.0');
-        $this->assertSame(['action' => 'none', 'verify' => 'v0.1.0'], $this->only($this->plan(), 'action', 'verify'),
+        $released = $this->head();
+        $this->assertSame(['action' => 'none', 'verify' => 'v0.1.0', 'verify_sha' => $released], $this->only($this->plan(), 'action', 'verify', 'verify_sha'),
             'the released commit itself: its release is verified');
 
         $this->write(['composer.lock' => "{\"content-hash\": \"2\"}\n"]);
@@ -84,8 +85,8 @@ final class ReleaseTest extends TestCase
             'config' => ['sort-packages' => true]])]);
         $this->commit('chore(deps): the development tools');
         $plan = $this->plan();
-        $this->assertSame(['action' => 'none', 'verify' => ''], $this->only($plan, 'action', 'verify'),
-            'CI, tests, the README, the development requirements');
+        $this->assertSame(['action' => 'none', 'verify' => 'v0.1.0', 'verify_sha' => $released], $this->only($plan, 'action', 'verify', 'verify_sha'),
+            'CI, tests, the README, the development requirements: nothing to release, the last release is verified on its commit');
     }
 
     public function testAChangeOfThePackageIsReleasedAsItsLargestCommitSays(): void
@@ -98,8 +99,8 @@ final class ReleaseTest extends TestCase
         $this->write(['src/Day.php' => "<?php\n// a day\n"]);
         $this->commit('feat(trips): a day view');
         $plan = $this->plan();
-        $this->assertSame(['action' => 'release', 'version' => '0.1.1', 'level' => 'feature', 'base' => 'v0.1.0'],
-            $this->only($plan, 'action', 'version', 'level', 'base'), 'on 0.x an addition is a patch');
+        $this->assertSame(['action' => 'release', 'version' => '0.1.1', 'level' => 'feature', 'base' => 'v0.1.0', 'verify' => 'v0.1.1', 'verify_sha' => $this->head()],
+            $this->only($plan, 'action', 'version', 'level', 'base', 'verify', 'verify_sha'), 'on 0.x an addition is a patch; the new release is verified on its commit');
         $this->assertStringContainsString('- fix: the trips list (', $plan['notes']);
         $this->assertStringContainsString('- feat(trips): a day view (', $plan['notes']);
         $this->assertStringNotContainsString('test helper', $plan['notes'], 'a commit that misses the package is not in the notes');
@@ -206,9 +207,10 @@ final class ReleaseTest extends TestCase
         $this->write(['src/Trips.php' => "<?php\n// 3\n"]);
         $this->commit('fix: three');
         $this->release('0.1.3');
-        $this->assertSame(['action' => 'none', 'verify' => ''], $this->only($this->plan(['v0.1.0', 'v0.1.3'], ['--sha', $second]), 'action', 'verify'),
-            'a commit that is in a later release already (a late or repeated run)');
-        $this->assertSame(['action' => 'none', 'verify' => ''], $this->only($this->plan(['v0.1.0', 'v0.1.3'], ['--sha', $first]), 'action', 'verify'));
+        $third = $this->head();
+        $this->assertSame(['action' => 'none', 'verify' => 'v0.1.3', 'verify_sha' => $third], $this->only($this->plan(['v0.1.0', 'v0.1.3'], ['--sha', $second]), 'action', 'verify', 'verify_sha'),
+            'a commit that is in a later release already (a late or repeated run): the last release is verified on its commit');
+        $this->assertSame(['action' => 'none', 'verify' => 'v0.1.3', 'verify_sha' => $third], $this->only($this->plan(['v0.1.0', 'v0.1.3'], ['--sha', $first]), 'action', 'verify', 'verify_sha'));
     }
 
     public function testRaiseLeavesZeroOnlyWhenAsked(): void

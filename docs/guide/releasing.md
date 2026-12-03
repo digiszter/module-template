@@ -73,7 +73,8 @@ A merge to `main`. When CI passes on it, the workflow:
    installation takes it;
 5. makes a draft release with both files, reads them back, and only then publishes it: that makes the tag `vX.Y.Z` on
    the commit;
-6. verifies the published release: its tag on the commit, its files against `SHA256SUMS` and GitHub's digests.
+6. verifies the published release: its tag on the commit, its files against `SHA256SUMS` and GitHub's digests. A run
+   with nothing to release verifies the last published release the same way, on its own commit.
 
 The version is only the tag's. `composer.json` carries none (the run fails if it does: Composer skips a tag whose
 `composer.json` names another version); an installation's Composer reads it from the tag, the zip has it written in.
@@ -95,7 +96,8 @@ jobs), by the next merge's run, or by the daily run (04:23 UTC), which also cove
 runs `./ci.sh` itself then):
 
 - stopped before publishing: nothing is public; a draft it left is made again;
-- stopped after publishing: the release is verified again;
+- stopped after publishing: the release is verified again, by the rerun or by any later run (every run verifies the
+  last published release);
 - a run of an older commit, late or repeated: that commit is in a release already, nothing to do.
 
 One run releases at a time; GitHub keeps one waiting run beside it and cancels an older waiting one (three quick

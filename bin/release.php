@@ -234,9 +234,10 @@ function plan(array $options): void
     $baseCommit = null;
     if ($base !== null) {
         $baseCommit = commitOf("refs/tags/$base") ?? fail("the release $base has no tag in this clone (fetch the tags)");
-        // released already (a late or repeated run), unless asked to release the last release's commit once more
+        // released already (a late or repeated run), unless asked to release the last release's commit once more; the
+        // last release is verified on its own commit (a run that stopped after publishing it is completed)
         if (isAncestor($sha, $baseCommit) && ($raise === 0 || $sha !== $baseCommit)) {
-            emit($out + ['action' => 'none', 'base' => $base, 'verify' => $sha === $baseCommit ? $base : '']);
+            emit($out + ['action' => 'none', 'base' => $base, 'verify' => $base, 'verify_sha' => $baseCommit]);
             fwrite(STDERR, "$sha is in $base already: nothing to release\n");
 
             return;
@@ -249,7 +250,8 @@ function plan(array $options): void
     $changed = array_keys(array_diff_assoc($now, $then) + array_diff_assoc($then, $now));
     sort($changed);
     if ($changed === [] && $raise === 0) {
-        emit($out + ['action' => 'none', 'base' => (string) $base, 'verify' => '']);
+        // nothing new, but the last release is verified (its run may have stopped after publishing, before verifying)
+        emit($out + ['action' => 'none', 'base' => (string) $base, 'verify' => (string) $base, 'verify_sha' => (string) $baseCommit]);
         fwrite(STDERR, "the package is the same as $base's: nothing to release\n");
 
         return;
@@ -340,7 +342,7 @@ function plan(array $options): void
         file_put_contents($options['notes'], implode("\n", $lines)."\n");
     }
     emit($out + ['action' => 'release', 'version' => $version, 'tag' => "v$version", 'base' => (string) $base,
-        'level' => $base === null ? 'first' : LEVELS[$level], 'verify' => "v$version"]);
+        'level' => $base === null ? 'first' : LEVELS[$level], 'verify' => "v$version", 'verify_sha' => $sha]);
     fwrite(STDERR, "release v$version (".($base === null ? 'the first release' : LEVELS[$level]." after $base")
         .'; the package changed in '.count($changed)." files)\n");
 }
