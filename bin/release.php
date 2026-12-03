@@ -20,7 +20,10 @@
 //         0.(y+1).0, anything else → 0.y.(z+1) (Composer's ^0.y stops at the next minor); --raise minor makes the
 //         next 0.y, only --raise major leaves 0.x (1.0.0). The first release is 0.1.0. A tag of the version on another
 //         commit is skipped (the next patch), one on REV is reused. Prints key=value lines (for GITHUB_OUTPUT; the
-//         rest goes to stderr) and writes the release notes to --notes.
+//         rest goes to stderr; verify/verify_sha: the release to verify and its commit, the last one when there is
+//         nothing to release) and writes the release notes to --notes. A pull request's merge whose title is the subject
+//         of one of its own commits adds no line of its own. A repository made from the template that still has the
+//         template's name releases nothing (action=none, reason=uninitialized) until bin/init.php has named it.
 // build   The package of REV as version X.Y.Z in DIR: `<name>-X.Y.Z.zip` (git archive of REV, its composer.json carrying
 //         the version, the files' times REV's) and SHA256SUMS; the same bytes for the same commit and version.
 declare(strict_types=1);
@@ -201,8 +204,13 @@ function plan(array $options): void
     $raise = RAISE[$options['raise'] ?? 'auto'] ?? fail('--raise: auto, minor or major');
     $composer = composerAt($sha) ?? fail('there is no composer.json');
     $package = is_string($composer['name'] ?? null) ? $composer['name'] : fail('composer.json has no name');
+    // a fresh repository made from the template: nothing of its own yet, so nothing is skipped; its first release
+    // after bin/init.php has everything
     if ($package === TEMPLATE_PACKAGE && ($options['repository'] ?? TEMPLATE_PACKAGE) !== TEMPLATE_PACKAGE) {
-        fail('the package still has the template\'s name: run bin/init.php, commit and push; nothing is released before');
+        emit(['package' => $package, 'action' => 'none', 'reason' => 'uninitialized', 'base' => '', 'verify' => '', 'verify_sha' => '']);
+        fwrite(STDERR, "::notice::the package still has the template's name: run bin/init.php, commit and push; nothing is released before\n");
+
+        return;
     }
     if (array_key_exists('version', $composer)) {
         fail('composer.json has a "version": the release tag is the version (Composer skips a tag that disagrees); remove it');
@@ -226,9 +234,10 @@ function plan(array $options): void
     $baseCommit = null;
     if ($base !== null) {
         $baseCommit = commitOf("refs/tags/$base") ?? fail("the release $base has no tag in this clone (fetch the tags)");
-        // released already (a late or repeated run), unless asked to release the last release's commit once more
+        // released already (a late or repeated run), unless asked to release the last release's commit once more; the
+        // last release is verified on its own commit (a run that stopped after publishing it is completed)
         if (isAncestor($sha, $baseCommit) && ($raise === 0 || $sha !== $baseCommit)) {
-            emit($out + ['action' => 'none', 'base' => $base, 'verify' => $sha === $baseCommit ? $base : '']);
+            emit($out + ['action' => 'none', 'base' => $base, 'verify' => $base, 'verify_sha' => $baseCommit]);
             fwrite(STDERR, "$sha is in $base already: nothing to release\n");
 
             return;
@@ -241,7 +250,8 @@ function plan(array $options): void
     $changed = array_keys(array_diff_assoc($now, $then) + array_diff_assoc($then, $now));
     sort($changed);
     if ($changed === [] && $raise === 0) {
-        emit($out + ['action' => 'none', 'base' => (string) $base, 'verify' => '']);
+        // nothing new, but the last release is verified (its run may have stopped after publishing, before verifying)
+        emit($out + ['action' => 'none', 'base' => (string) $base, 'verify' => (string) $base, 'verify_sha' => (string) $baseCommit]);
         fwrite(STDERR, "the package is the same as $base's: nothing to release\n");
 
         return;
@@ -250,6 +260,8 @@ function plan(array $options): void
     // the commits since the baseline that change the package, each with its own level
     $level = $raise;
     $lines = [];
+    // subject => true for each commit listed in the notes: a pull request's title that only repeats one is not listed again
+    $listed = [];
     $range = $baseCommit !== null ? "$baseCommit..$sha" : $sha;
     foreach (array_filter(explode("\n", git(['rev-list', '--reverse', $range]))) as $commit) {
         $parents = explode(' ', trim(git(['log', '-1', '--format=%P', $commit])));
@@ -278,6 +290,11 @@ function plan(array $options): void
             $m = ['', 'fix', ''];
         }
         $level = max($level, ($m[2] ?? '') === '!' || preg_match('/^BREAKING[ -]CHANGE: /m', $body) === 1 ? 3 : ($m[1] === 'feat' ? 2 : 1));
+        if (count($parents) > 1 && isset($listed[$subject]) && array_filter(explode("\n", git(['log', '--format=%s', ...array_slice($parents, 1), '--not', $parents[0]])),
+            static fn (string $brought): bool => $brought === $subject) !== []) {
+            continue;   // the pull request's title is its own commit's subject, listed already
+        }
+        $listed[$subject] = true;
         $lines[] = "- $subject (".substr($commit, 0, 7).')';
     }
 
@@ -325,7 +342,7 @@ function plan(array $options): void
         file_put_contents($options['notes'], implode("\n", $lines)."\n");
     }
     emit($out + ['action' => 'release', 'version' => $version, 'tag' => "v$version", 'base' => (string) $base,
-        'level' => $base === null ? 'first' : LEVELS[$level], 'verify' => "v$version"]);
+        'level' => $base === null ? 'first' : LEVELS[$level], 'verify' => "v$version", 'verify_sha' => $sha]);
     fwrite(STDERR, "release v$version (".($base === null ? 'the first release' : LEVELS[$level]." after $base")
         .'; the package changed in '.count($changed)." files)\n");
 }

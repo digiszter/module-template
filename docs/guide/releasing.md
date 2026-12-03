@@ -66,14 +66,15 @@ A merge to `main`. When CI passes on it, the workflow:
    `bin/release.php` plans and builds it, not a newer one of main's;
 2. compares its package with the last published release's (`bin/release.php plan`): the same, nothing to release
    (a green run that says so); different, the version as above and the notes: the subjects of the commits that changed
-   the package, the new migrations;
+   the package, the new migrations (a pull request's title that is the subject of its own commit is one line);
 3. builds the zip (`<name>-X.Y.Z.zip`: the package, the version written into its `composer.json` only) and
    `SHA256SUMS`, the same bytes for the same commit (`bin/release.php build`);
 4. installs it into an empty Composer project twice: from the zip, and from the tag of a git repository, as an
    installation takes it;
 5. makes a draft release with both files, reads them back, and only then publishes it: that makes the tag `vX.Y.Z` on
    the commit;
-6. verifies the published release: its tag on the commit, its files against `SHA256SUMS` and GitHub's digests.
+6. verifies the published release: its tag on the commit, its files against `SHA256SUMS` and GitHub's digests. A run
+   with nothing to release verifies the last published release the same way, on its own commit.
 
 The version is only the tag's. `composer.json` carries none (the run fails if it does: Composer skips a tag whose
 `composer.json` names another version); an installation's Composer reads it from the tag, the zip has it written in.
@@ -95,7 +96,8 @@ jobs), by the next merge's run, or by the daily run (04:23 UTC), which also cove
 runs `./ci.sh` itself then):
 
 - stopped before publishing: nothing is public; a draft it left is made again;
-- stopped after publishing: the release is verified again;
+- stopped after publishing: the release is verified again, by the rerun or by any later run (every run verifies the
+  last published release);
 - a run of an older commit, late or repeated: that commit is in a release already, nothing to do.
 
 One run releases at a time; GitHub keeps one waiting run beside it and cancels an older waiting one (three quick
@@ -105,14 +107,17 @@ run by hand switches it on again.
 
 A published version is never made again or replaced. A tag `vX.Y.Z` on another commit without a release (made by hand)
 is passed: the run takes the next patch and warns. A repository made from the template releases nothing until
-`bin/init.php` has given it its own package name (the run fails until then).
+`bin/init.php` has given it its own package name: its runs until then are green with a notice („the package still has
+the template's name”). Nothing is skipped by that: the first release after `bin/init.php` is 0.1.0 with everything.
 
 ## Protecting the releases
 
 Once per repository, by an owner (Settings):
 
-- **Immutable releases** (General → Releases → „Enable release immutability”): a published release's tag and files can
-  no longer be changed or deleted. The workflow warns on every release while it is off.
+- **Immutable releases** (General → Releases → „Enable release immutability”, or `gh api -X PUT
+  repos/OWNER/REPO/immutable-releases`): a published release's tag and files can no longer be changed or deleted.
+  `bin/init.php` switches them on when its `gh` login may (an owner or admin), and prints these steps when it cannot.
+  The workflow warns on every release while it is off.
 - **A tag ruleset** for `refs/tags/v*`: restrict updates and deletions, no bypass (the workflow only creates tags, by
   publishing a release).
 - **A branch ruleset** for `main`: pull requests only, the `check` job required.
