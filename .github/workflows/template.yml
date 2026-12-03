@@ -1,4 +1,5 @@
-# The template's own check: bin/init.php in each mode, each result passing its own ./ci.sh (bin/init-selftest.sh).
+# The template's own check: bin/init.php in each mode, each result passing its own ./ci.sh (bin/init-selftest.sh), and
+# bin/release.php's tests.
 # bin/init.php removes this workflow from a repository it makes.
 name: template
 
@@ -30,3 +31,21 @@ jobs:
           coverage: none
           tools: composer:v2
       - run: bin/init-selftest.sh ${{ matrix.mode }}
+  # bin/release.php's own tests and analysis: here, beside CI, so a module's pull requests do not wait on them
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ github.token }}"}}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer:v2
+      - run: composer install --no-interaction --no-progress
+      - run: vendor/bin/phpunit --testsuite release
+      - run: vendor/bin/phpstan analyse --no-progress -c bin/phpstan-release.neon

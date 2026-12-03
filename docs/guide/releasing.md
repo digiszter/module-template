@@ -53,6 +53,9 @@ What the merge will release, before it (`gh` reads the releases):
 php bin/release.php plan --releases <(gh release list --json tagName,isDraft,isPrerelease)
 ```
 
+`bin/release.php` is the template's: its tests (`vendor/bin/phpunit --testsuite release`) and its analysis
+(`vendor/bin/phpstan analyse -c bin/phpstan-release.neon`) run in the template's own check, not in a module's CI.
+
 ## Releasing
 
 A merge to `main`. When CI passes on it, the workflow:
@@ -92,6 +95,11 @@ runs `./ci.sh` itself then):
 - stopped after publishing: the release is verified again;
 - a run of an older commit, late or repeated: that commit is in a release already, nothing to do.
 
+One run releases at a time; GitHub keeps one waiting run beside it and cancels an older waiting one (three quick
+merges: the middle run shows cancelled). Nothing is lost: the run that goes releases main's newest commit whose CI
+passed. On a public repository GitHub switches the daily run off after 60 days without activity; the next commit or a
+run by hand switches it on again.
+
 A published version is never made again or replaced. A tag `vX.Y.Z` on another commit without a release (made by hand)
 is passed: the run takes the next patch and warns. A repository made from the template releases nothing until
 `bin/init.php` has given it its own package name (the run fails until then).
@@ -106,8 +114,9 @@ Once per repository, by an owner (Settings):
   publishing a release).
 - **A branch ruleset** for `main`: pull requests only, the `check` job required.
 
-On a private repository of a free organisation plan rulesets are not available; the workflow never moves, deletes or
-reuses a tag either way.
+On a private repository of a free organisation plan rulesets are not available, immutable releases are: they lock a
+released version's tag too (a push that deletes or moves it is refused), not a tag without a release. The workflow
+never moves, deletes or reuses a tag either way.
 
 An installation takes a release by its tag (`composer require <package>:^1.2` with the repository as a `vcs` source)
 or as the zip checked against `SHA256SUMS`; Composer verifies the module's API constraint against the host's API before
