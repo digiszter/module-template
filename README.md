@@ -1,14 +1,13 @@
 # School OS module template
 
-A template for a [School OS](https://github.com/digiszter/module-api) module: a Composer package of the type
-`school-os-module`, built only on the released module API and tested with its test kit, with CI and an automatic
-release. It carries two working examples:
+A GitHub template for a [School OS](https://github.com/digiszter/module-api) module: a Composer package of the type
+`school-os-module`, built only on the module API and tested with its test kit, with CI, a development host and an
+automatic release. It carries two working examples:
 
-- **a business module** („Példamodul → Jegyzetek”): screens in the staff menu, a write form, rights, a role and
-  permission bundles, own tables and migrations, student and parent portal tiles, a staff notification, settings, a
-  retention job, help chapters, and an integration function of its own with two adapters and an HTTPS handler;
-- **an in-process adapter** of an existing function: the website poster list of `core.website_feed`, bound per
-  instance, calling out only through the host, tested against a mock vendor and the function's conformance check.
+- **a business module** („Példamodul → Jegyzetek”): screens, a write form, rights, a role, permission bundles, own
+  tables and migrations, portal tiles, a notification, settings, a retention job, help chapters and an integration
+  function of its own;
+- **an in-process adapter** of the core function `core.website_feed`, tested against a mock vendor.
 
 ## Start a module
 
@@ -20,16 +19,25 @@ composer install
 ./ci.sh
 ```
 
-`--without-adapter` keeps the business module only, `--adapter-only` the adapter only. Then read
-[the guide](https://github.com/digiszter/module-template/blob/main/docs/guide/README.md); an agent reads [AGENTS.md](https://github.com/digiszter/module-template/blob/main/AGENTS.md).
+`bin/init.php` gives the module its own identifiers and README, then removes itself. `--without-adapter` keeps the
+business module only, `--adapter-only` the adapter only; `php bin/init.php --help` lists every option.
 
-## Run it in a School OS
+## Develop
 
-`bin/dev up` starts a local School OS with a synthetic school and this working copy installed in it, live: the
-development host, a private image pinned by digest in `dev/host.lock` (log in to its registry once:
-[docs/guide/dev-host.md](https://github.com/digiszter/module-template/blob/main/docs/guide/dev-host.md)).
+| Command | What it does |
+|---|---|
+| `./ci.sh` | the whole check, the same as CI: tests, PHPStan (level max), the module boundary, `php -l` of `dev/` |
+| `bin/dev up` | a local School OS with a synthetic school and this working copy installed ([dev-host.md](https://github.com/digiszter/module-template/blob/main/docs/guide/dev-host.md)) |
 
-## What is where
+How a module is built, tested and released: [the module developer's guide](https://github.com/digiszter/module-template/blob/main/docs/guide/README.md);
+for an agent: [AGENTS.md](https://github.com/digiszter/module-template/blob/main/AGENTS.md).
+
+## Release
+
+A merge to `main` that changes the package releases it: the version and the notes come from the Conventional Commits
+subjects, nothing is written by hand ([releasing.md](https://github.com/digiszter/module-template/blob/main/docs/guide/releasing.md)).
+
+## Layout
 
 | Path | What |
 |---|---|
@@ -38,13 +46,10 @@ development host, a private image pinned by digest in `dev/host.lock` (log in to
 | `public/` | stylesheets and icons, published under `/assets/modules/<name>/` |
 | `docs/help/` | the users' help chapters |
 | `docs/guide/` | the module developer's guide |
-| `tests/` | the tests (`tests/Support/` the mock vendor) |
-| `dev/` | the development host's files: its pin (`host.lock`), settings overlay, synthetic secrets, sample data, mock vendor |
-| `bin/dev` | the development host's launcher |
-| `ci.sh` | the whole check, locally and in CI |
-| `.github/workflows/host-trial.yml` | the host trial on the pinned dev host image: attached, compatible, its host tests (`tests/host/`, if any); one result of passed, failed, skipped or not available (`bin/host-trial-plan.sh`) |
-| `.github/workflows/release.yml`, `bin/release.php` | the release: a merged change of the package is released by itself, its version and notes from the commits ([releasing](https://github.com/digiszter/module-template/blob/main/docs/guide/releasing.md)) |
-| `bin/init.php` | makes a new module of the template (removes itself) |
+| `tests/` | the tests (`tests/Support/`: the mock vendor) |
+| `dev/` | the development host's files: image pin, settings overlay, synthetic secrets, sample data, mock vendor |
+| `bin/` | `dev` (development host), `init.php` (template setup), `release.php` (release build), `host-trial-plan.sh` (host trial), `push-notes.php` (a sample HTTPS sender) |
+| `.github/workflows/` | CI, the host trial and the release |
 
 ## Compatibility
 
