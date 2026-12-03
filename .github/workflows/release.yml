@@ -2,9 +2,9 @@
 # published release's; nobody writes a version, a changelog entry or a hash (docs/guide/releasing.md).
 #
 # When: after CI on a push to main, and every day and by hand for a run that never started or stopped (when main's head
-# has no CI run at all, its ./ci.sh runs here). What: bin/release.php plan, from the git history: the package's content
-# (what git archive puts in it by .gitattributes) against the last published release's decides whether, the
-# Conventional Commits since decide the version. Before anything is published: the zip (the version only in its
+# has no CI run at all, its ./ci.sh runs here). What: the chosen commit's own bin/release.php plan, from the git
+# history: the package's content (what git archive puts in it by .gitattributes, and the build's inputs) against the
+# last published release's decides whether, the Conventional Commits since (merges too) decide the version. Before anything is published: the zip (the version only in its
 # composer.json) and SHA256SUMS, installed into an empty Composer project from the zip and from the tag of a git
 # repository (as the installations take it), then a draft release with both, read back and compared. Only then is it
 # published, which makes the tag vX.Y.Z on the commit (immutable releases lock the tag and the files). A published
@@ -90,6 +90,9 @@ jobs:
           SHA: ${{ steps.commit.outputs.sha }}
           RAISE: ${{ inputs.raise || 'auto' }}
         run: |
+          # the commit's own bin/release.php plans and builds it, not a newer one of main's
+          git checkout --quiet "$SHA"
+          [ -f bin/release.php ] || { echo "::error::$SHA has no bin/release.php: this workflow cannot release it"; exit 1; }
           gh release list --exclude-drafts --limit 1000 --json tagName,isDraft,isPrerelease > "$RUNNER_TEMP/releases.json"
           php bin/release.php plan --releases "$RUNNER_TEMP/releases.json" --sha "$SHA" --repository "$GITHUB_REPOSITORY" \
             --raise "$RAISE" --notes "$RUNNER_TEMP/notes.md" | tee -a "$GITHUB_OUTPUT"
@@ -101,7 +104,7 @@ jobs:
           coverage: none
           tools: composer:v2
       - if: steps.plan.outputs.action == 'release' && steps.commit.outputs.ci == 'here'
-        run: git checkout --quiet "${{ steps.commit.outputs.sha }}" && ./ci.sh
+        run: ./ci.sh
       - name: the package
         if: steps.plan.outputs.action == 'release'
         env:

@@ -144,6 +144,48 @@ final class ReleaseTest extends TestCase
         $this->assertStringContainsString("`202702010900_drop_notes.sql` (destructive: the notes' old column is dropped)", $plan['notes']);
     }
 
+    public function testAChangeOfHowThePackageIsBuiltIsReleased(): void
+    {
+        $this->write(['bin/release.php' => "<?php\n// the build\n", '.gitattributes' => "/bin export-ignore\n/.github export-ignore\n/tests export-ignore\n/composer.lock export-ignore\n/README.md export-ignore\n/CHANGELOG.md export-ignore\n"]);
+        $this->commit('feat: the build');
+        $this->release('0.1.0');
+        $this->write(['bin/release.php' => "<?php\n// the build, its composer.json written otherwise\n"]);
+        $this->commit('fix: the package\'s composer.json is written otherwise');
+        $plan = $this->plan();
+        $this->assertSame(['action' => 'release', 'version' => '0.1.1'], $this->only($plan, 'action', 'version'), 'the build changed');
+        $this->assertStringContainsString('- fix: the package\'s composer.json is written otherwise (', $plan['notes']);
+
+        $this->release('0.1.1');
+        $this->write(['.gitattributes' => (string) file_get_contents("$this->repo/.gitattributes")."/src/Trips.php export-subst\n"]);
+        $this->commit('fix: the trips file carries its commit');
+        $this->assertSame(['action' => 'release', 'version' => '0.1.2'], $this->only($this->plan(), 'action', 'version'),
+            'what git archive does with a file changed');
+    }
+
+    public function testAMergeCountsByItsOwnSubjectOrItsPullRequestsTitle(): void
+    {
+        $this->release('7.0.0');
+        foreach ([
+            ['feat!: the trips are renamed', '8.0.0'],
+            ["Merge pull request #12 from acme/rename\n\nfeat!: the trips are renamed", '8.0.0'],
+            ["Merge pull request #12 from acme/rename\n\nfeat: a day view", '7.1.0'],
+            ["Merge branch 'rename'", '7.0.1'],
+        ] as $i => [$message, $version]) {
+            $this->git('checkout', '-q', '-b', "change-$i", 'v7.0.0');
+            $this->write(['src/Trips.php' => "<?php\n// fixed $i\n"]);
+            $this->commit('fix: the trips list');
+            $this->git('checkout', '-q', 'main');
+            $this->git('reset', '-q', '--hard', 'v7.0.0');
+            $this->write(['README.md' => "# trips $i\n"]);
+            $this->commit('docs: the readme');   // main moved on: a real merge
+            $this->git('merge', '-q', '--no-ff', '-m', $message, "change-$i");
+            $plan = $this->plan(['v7.0.0']);
+            $this->assertSame($version, $plan['out']['version'], $message);
+            $this->assertStringNotContainsString('no Conventional Commits subject', $plan['err'], 'a merge without a type is its commits');
+            $this->assertStringContainsString('- fix: the trips list (', $plan['notes']);
+        }
+    }
+
     public function testATagIsNeverMadeAgainAndAReleasedCommitIsNotReleasedAgain(): void
     {
         $this->release('0.1.0');

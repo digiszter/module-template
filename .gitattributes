@@ -1,6 +1,6 @@
 # Only what an installation needs goes into the package (git archive, the release zip and Composer's dist): the
 # development files stay in the repository. What is left is the package's content: a change of it is released
-# (bin/release.php), a change of anything here is not.
+# (bin/release.php), so is a change of this file or of bin/release.php (how the package is built), not of the rest here.
 /.gitattributes export-ignore
 /.github export-ignore
 /.gitignore export-ignore

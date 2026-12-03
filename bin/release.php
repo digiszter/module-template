@@ -10,9 +10,11 @@
 //         (`gh release list --json tagName,isDraft,isPrerelease`); the last published one (the highest vX.Y.Z that is
 //         neither a draft nor a pre-release) is the baseline. The package's content at REV (every file `git archive`
 //         puts in the package by .gitattributes, composer.json without what Composer ignores in an installed
-//         package) is compared with the baseline's: the same content needs no release, a different one does. The
-//         version is the baseline's raised by the largest change among the commits since that touch the package
-//         (Conventional Commits: `type!:` or a BREAKING CHANGE footer breaks, `feat:` adds, anything else fixes), at
+//         package, and the build's own inputs: .gitattributes and this file) is compared with the baseline's: the
+//         same content needs no release, a different one does. The version is the baseline's raised by the largest
+//         change among the commits since that touch the package, merges too (Conventional Commits: `type!:` or a
+//         BREAKING CHANGE footer breaks, `feat:` adds, anything else fixes; a merge counts by its own subject, or by
+//         the pull request's title under GitHub's "Merge pull request #N from …", else only its commits count), at
 //         least by what the content itself shows (a new migration marked `-- destructive:` breaks, a changed `require`
 //         adds), at least by --raise. 1.0.0 and above: breaks → major, adds → minor, fixes → patch. 0.x: breaks →
 //         0.(y+1).0, anything else → 0.y.(z+1) (Composer's ^0.y stops at the next minor); --raise minor makes the
@@ -30,6 +32,10 @@ const ROOT_ONLY = ['version', 'require-dev', 'autoload-dev', 'config', 'scripts'
 // the changes' levels (how much a version moves by them depends on 0.x, see above), and --raise's
 const LEVELS = [1 => 'fix', 2 => 'feature', 3 => 'breaking'];
 const RAISE = ['auto' => 0, 'minor' => 2, 'major' => 3];
+// what decides the package besides its files, so part of it: which files go in and how (.gitattributes: export-ignore,
+// export-subst, eol) and the build itself (this file)
+const BUILD_INPUTS = ['.gitattributes', 'bin/release.php'];
+const CONVENTIONAL = '/^([a-z]+)(?:\([^)]*\))?(!)?: \S/';
 
 function fail(string $message): never
 {
@@ -104,8 +110,8 @@ function consumerComposer(?array $composer): string
 }
 
 /**
- * The package's files at a commit, as git archive puts them in by that commit's .gitattributes: path => "mode blob"
- * (composer.json => its consumer's form's hash).
+ * The package's files at a commit, as git archive puts them in by that commit's .gitattributes, and the build's inputs
+ * (BUILD_INPUTS): path => "mode blob" (composer.json => its consumer's form's hash).
  *
  * @return array<string, string>
  */
@@ -136,7 +142,8 @@ function packageOf(string $commit): array
     }
     $files = [];
     foreach (explode("\0", git(['ls-tree', '-r', '-z', '--full-tree', $commit])) as $line) {
-        if (preg_match('/^(\d+) \w+ ([0-9a-f]+)\t(.+)$/s', $line, $match) === 1 && isset($paths[$match[3]])) {
+        if (preg_match('/^(\d+) \w+ ([0-9a-f]+)\t(.+)$/s', $line, $match) === 1
+            && (isset($paths[$match[3]]) || in_array($match[3], BUILD_INPUTS, true))) {
             $files[$match[3]] = $match[1].' '.$match[2];
         }
     }
@@ -244,9 +251,12 @@ function plan(array $options): void
     $level = $raise;
     $lines = [];
     $range = $baseCommit !== null ? "$baseCommit..$sha" : $sha;
-    foreach (array_filter(explode("\n", git(['rev-list', '--no-merges', '--reverse', $range]))) as $commit) {
+    foreach (array_filter(explode("\n", git(['rev-list', '--reverse', $range]))) as $commit) {
+        $parents = explode(' ', trim(git(['log', '-1', '--format=%P', $commit])));
+        // a merge changes what it brings into its first parent
+        $diff = count($parents) > 1 ? [$parents[0], $commit] : ['--no-commit-id', '--root', $commit];
         $touched = false;
-        foreach (array_filter(explode("\0", git(['diff-tree', '--no-commit-id', '--name-only', '-r', '-z', '--root', $commit]))) as $path) {
+        foreach (array_filter(explode("\0", git(['diff-tree', '--name-only', '-r', '-z', ...$diff]))) as $path) {
             $touched = $touched || ($path === 'composer.json'
                 ? consumerComposer(composerAt($commit)) !== consumerComposer(commitOf("$commit^") !== null ? composerAt("$commit^") : null)
                 : isset($now[$path]) || isset($then[$path]));
@@ -255,7 +265,15 @@ function plan(array $options): void
             continue;
         }
         [$subject, $body] = explode("\0", git(['log', '-1', '--format=%s%x00%b', $commit])) + [1 => ''];
-        if (preg_match('/^([a-z]+)(?:\([^)]*\))?(!)?: \S/', $subject, $m) !== 1) {
+        if (count($parents) > 1 && preg_match(CONVENTIONAL, $subject) !== 1) {
+            // GitHub's merge of a pull request: its title is the body's first line; any other merge is its commits
+            [$title, $rest] = explode("\n", $body, 2) + [1 => ''];
+            if (preg_match('/^Merge pull request #\d+ /', $subject) !== 1 || preg_match(CONVENTIONAL, $title) !== 1) {
+                continue;
+            }
+            [$subject, $body] = [$title, $rest];
+        }
+        if (preg_match(CONVENTIONAL, $subject, $m) !== 1) {
             fwrite(STDERR, "::warning::$commit: \"$subject\" is no Conventional Commits subject: taken as a fix\n");
             $m = ['', 'fix', ''];
         }

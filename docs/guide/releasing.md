@@ -10,14 +10,14 @@ its Conventional Commits type, which the review checks like the rest of the chan
 
 The package is what `git archive` puts in by `.gitattributes`: what an installation runs. A change of it is released,
 a change of anything else is not. The workflow compares the package's content at main's newest commit with the last
-published release's (every file's content; `composer.json` without what Composer ignores in an installed package), not
-file names, versions or changelog lines.
+published release's (every file's content; `composer.json` without what Composer ignores in an installed package; the
+build's own inputs, `.gitattributes` and `bin/release.php`), not file names, versions or changelog lines.
 
 | Released | Not released |
 |---|---|
 | the code (`src/`, its views), the migrations (`database/`), the static files (`public/`), the help chapters (`docs/help/`), `LICENSE` | the tests, the guide (`docs/guide/`), `README.md`, `AGENTS.md`, `CHANGELOG.md` |
 | `composer.json`: the name, the type, `require` (the API's range, PHP), `autoload`, `extra` (the module), the description | `composer.lock` (Renovate's updates too), `require-dev`, `autoload-dev`, `config`, `repositories`, the scripts |
-| a changed `.gitattributes` that puts a file in or takes one out | CI (`.github/`), `ci.sh`, `bin/`, `dev/`, the PHPStan and PHPUnit configuration, `renovate.json` |
+| how it is built: `.gitattributes` (what goes in, and how), `bin/release.php` (the build) | CI (`.github/`), `ci.sh`, the rest of `bin/`, `dev/`, the PHPStan and PHPUnit configuration, `renovate.json` |
 
 The lock is CI's: it says which API the tests ran on, an installation resolves its own. A new API or test kit release
 is a CI run here, never a release: the module asks for the API by range (`^2.2`), and only a change of that range is a
@@ -26,7 +26,9 @@ release.
 ## The version
 
 Semantic Versioning on what an installation sees. Each commit since the last release that changes the package counts
-by its subject (merge commits do not; a squash merge's subject is the pull request's title):
+by its subject. A merge counts too, by its own subject when it has a type, or by the pull request's title under
+GitHub's "Merge pull request #N from …"; any other merge only by its commits (a squash merge's subject is the pull
+request's title):
 
 | Change | Commit | Level |
 |---|---|---|
@@ -60,7 +62,8 @@ php bin/release.php plan --releases <(gh release list --json tagName,isDraft,isP
 
 A merge to `main`. When CI passes on it, the workflow:
 
-1. takes main's newest commit whose CI passed (whatever order the runs end in);
+1. takes main's newest commit whose CI passed (whatever order the runs end in), and that commit's own
+   `bin/release.php` plans and builds it, not a newer one of main's;
 2. compares its package with the last published release's (`bin/release.php plan`): the same, nothing to release
    (a green run that says so); different, the version as above and the notes: the subjects of the commits that changed
    the package, the new migrations;
