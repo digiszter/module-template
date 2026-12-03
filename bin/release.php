@@ -258,6 +258,8 @@ function plan(array $options): void
     // the commits since the baseline that change the package, each with its own level
     $level = $raise;
     $lines = [];
+    // subject => true for each commit listed in the notes: a pull request's title that only repeats one is not listed again
+    $listed = [];
     $range = $baseCommit !== null ? "$baseCommit..$sha" : $sha;
     foreach (array_filter(explode("\n", git(['rev-list', '--reverse', $range]))) as $commit) {
         $parents = explode(' ', trim(git(['log', '-1', '--format=%P', $commit])));
@@ -286,6 +288,11 @@ function plan(array $options): void
             $m = ['', 'fix', ''];
         }
         $level = max($level, ($m[2] ?? '') === '!' || preg_match('/^BREAKING[ -]CHANGE: /m', $body) === 1 ? 3 : ($m[1] === 'feat' ? 2 : 1));
+        if (count($parents) > 1 && isset($listed[$subject]) && array_filter(explode("\n", git(['log', '--format=%s', ...array_slice($parents, 1), '--not', $parents[0]])),
+            static fn (string $brought): bool => $brought === $subject) !== []) {
+            continue;   // the pull request's title is its own commit's subject, listed already
+        }
+        $listed[$subject] = true;
         $lines[] = "- $subject (".substr($commit, 0, 7).')';
     }
 

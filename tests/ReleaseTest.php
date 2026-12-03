@@ -170,6 +170,7 @@ final class ReleaseTest extends TestCase
             ["Merge pull request #12 from acme/rename\n\nfeat!: the trips are renamed", '8.0.0'],
             ["Merge pull request #12 from acme/rename\n\nfeat: a day view", '7.1.0'],
             ["Merge branch 'rename'", '7.0.1'],
+            ["Merge pull request #13 from acme/fix\n\nfix: the trips list", '7.0.1'],
         ] as $i => [$message, $version]) {
             $this->git('checkout', '-q', '-b', "change-$i", 'v7.0.0');
             $this->write(['src/Trips.php' => "<?php\n// fixed $i\n"]);
@@ -182,7 +183,8 @@ final class ReleaseTest extends TestCase
             $plan = $this->plan(['v7.0.0']);
             $this->assertSame($version, $plan['out']['version'], $message);
             $this->assertStringNotContainsString('no Conventional Commits subject', $plan['err'], 'a merge without a type is its commits');
-            $this->assertStringContainsString('- fix: the trips list (', $plan['notes']);
+            $this->assertSame(1, substr_count($plan['notes'], '- fix: the trips list ('),
+                "$message: a pull request's title that is its commit's subject is one line");
         }
     }
 

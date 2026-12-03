@@ -66,7 +66,7 @@ A merge to `main`. When CI passes on it, the workflow:
    `bin/release.php` plans and builds it, not a newer one of main's;
 2. compares its package with the last published release's (`bin/release.php plan`): the same, nothing to release
    (a green run that says so); different, the version as above and the notes: the subjects of the commits that changed
-   the package, the new migrations;
+   the package, the new migrations (a pull request's title that is the subject of its own commit is one line);
 3. builds the zip (`<name>-X.Y.Z.zip`: the package, the version written into its `composer.json` only) and
    `SHA256SUMS`, the same bytes for the same commit (`bin/release.php build`);
 4. installs it into an empty Composer project twice: from the zip, and from the tag of a git repository, as an
