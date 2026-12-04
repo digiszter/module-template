@@ -1,0 +1,119 @@
+# Follows the dev host's releases: when a dev host release is newer than the one dev/host.lock names, its host.lock and
+# the host artifact it is built from (.github/host-artifact; never a newer one) move together in one pull request
+# (bin/host-pins.sh follow), the host trial runs on it (host-trial.yml, called on the pull request's head) and the pull
+# request is merged when the trial passed; failed, skipped or not available, it stays open for a person. A new School
+# OS commit or host artifact alone opens nothing: the module follows released versions.
+#
+# Its tokens: the read-only GitHub App (variable SOS_READ_APP_ID, secret SOS_READ_APP_PRIVATE_KEY; without them nothing
+# runs), installed on the dev host's repository with `Contents: Read-only`, reads the release; the run's own token
+# pushes the branch, opens the pull request (the repository's Actions settings: "Allow GitHub Actions to create and
+# approve pull requests") and merges it. A pull request of the run's token starts no workflow of its own: the host
+# trial is called here, and the module's CI (ci.yml) does not read the pins.
+name: Dev host
+
+on:
+  schedule:
+    - cron: '41 5 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-host
+  cancel-in-progress: false
+
+jobs:
+  pins:
+    if: vars.SOS_READ_APP_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      sha: ${{ steps.pr.outputs.sha }}
+      pr: ${{ steps.pr.outputs.pr }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        id: app
+        with:
+          app-id: ${{ vars.SOS_READ_APP_ID }}
+          private-key: ${{ secrets.SOS_READ_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: dev-host
+          permission-contents: read
+      - id: pins
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: bin/host-pins.sh follow
+      # the pull request of the release (one branch per release; an open one of an older release is closed)
+      - id: pr
+        if: steps.pins.outputs.moved == 'yes'
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.pins.outputs.tag }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          BASE="${BASE:-$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)}"
+          branch="dev-host/$TAG"
+          title="chore: follow the dev host $TAG"
+          pr="$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$pr" ]; then
+            noreply=users.noreply.github.com
+            git config user.name 'github-actions[bot]'
+            git config user.email "41898282+github-actions[bot]@$noreply"
+            git switch -q -c "$branch"
+            git add dev/host.lock .github/host-artifact
+            git commit -q -m "$title"
+            git -c "http.extraHeader=Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+              push -q -f origin "HEAD:refs/heads/$branch"
+            body="$(printf '%s\n\n%s\n' "The dev host $TAG (dev/host.lock) and the host artifact it is built from (.github/host-artifact), moved by bin/host-pins.sh follow." \
+              "Merged by the dev host workflow when the host trial passes on it; otherwise it waits for a person.")"
+            gh pr create --base "$BASE" --head "$branch" --title "$title" --body "$body"
+            pr="$(gh pr list --head "$branch" --state open --json number --jq '.[0].number')"
+          fi
+          gh pr list --state open --json number,headRefName \
+            --jq ".[] | select((.headRefName | startswith(\"dev-host/\")) and .headRefName != \"$branch\") | .number" \
+            | while read -r old; do gh pr close "$old" --delete-branch --comment "The dev host $TAG replaces it (#$pr)."; done
+          { echo "pr=$pr"; echo "sha=$(gh pr view "$pr" --json headRefOid --jq .headRefOid)"; } >> "$GITHUB_OUTPUT"
+
+  trial:
+    needs: pins
+    if: needs.pins.outputs.sha != ''
+    permissions:
+      contents: read
+      actions: read
+      checks: write
+      packages: read
+    uses: ./.github/workflows/host-trial.yml
+    with:
+      ref: ${{ needs.pins.outputs.sha }}
+    secrets: inherit
+
+  merge:
+    needs: [pins, trial]
+    if: always() && needs.pins.outputs.sha != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.pins.outputs.pr }}
+          SHA: ${{ needs.pins.outputs.sha }}
+          CONCLUSION: ${{ needs.trial.outputs.conclusion }}
+        run: |
+          if [ "$CONCLUSION" = success ]; then
+            gh pr merge "$PR" -R "$GITHUB_REPOSITORY" --merge --match-head-commit "$SHA" --delete-branch
+          else
+            echo "::warning::The host trial did not pass (${CONCLUSION:-no result}): pull request #$PR stays open for a person."
+          fi

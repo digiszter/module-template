@@ -20,9 +20,10 @@
 //
 // It renames the example's identifiers, removes what the mode leaves out (the `template:module` and
 // `template:adapter` blocks), writes a README, keeps composer.lock valid (its content hash) and removes itself; it
-// writes no version (the release workflow does). It switches the repository's immutable releases on with `gh` (an
-// owner's or admin's login); when it cannot, it says what to switch on and how. Then: composer install, ./ci.sh, git
-// commit. Plain PHP: no Composer needed.
+// writes no version (the release workflow does). With `gh` (an owner's or admin's login) it switches the repository's
+// immutable releases on, pins the host (bin/host-pins.sh init: dev/host.lock and .github/host-artifact), lets Actions
+// open the dev host workflow's pull requests and checks the read-only GitHub App's credentials; what it cannot do, it
+// names with the steps. Then: composer install, ./ci.sh, git commit. Plain PHP: no Composer needed.
 declare(strict_types=1);
 
 const TEMPLATE_PACKAGE = 'digiszter/module-template';
@@ -37,7 +38,7 @@ const UNTOUCHED = ['.git', 'vendor', '.dev', 'docs/guide', 'AGENTS.md', 'LICENSE
 $root = dirname(__DIR__);
 $options = getopt('', ['name:', 'package:', 'namespace:', 'title:', 'portal-key:', 'repository:', 'without-adapter', 'adapter-only', 'help']);
 if (isset($options['help']) || $options === false) {
-    fwrite(STDOUT, implode("\n", array_slice(explode("\n", (string) file_get_contents(__FILE__)), 2, 20))."\n");
+    fwrite(STDOUT, implode("\n", array_slice(explode("\n", (string) file_get_contents(__FILE__)), 2, 24))."\n");
     exit(0);
 }
 $fail = static function (string $message): never {
@@ -299,26 +300,76 @@ file_put_contents("$root/README.md", <<<MD
 
     MD);
 
-// 5. immutable releases on the repository (a published release's tag and files never change): gh's login must be an
-// owner's or admin's; without it (or without gh on the PATH: proc_open fails) the steps are printed, nothing fails
-$immutable = @proc_open(['gh', 'api', '-X', 'PUT', "repos/$repository/immutable-releases"], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-$why = 'gh is not installed';
-if (is_resource($immutable)) {
+// a command's exit status, its output and why it failed ([status, stdout, why]: the last line of its error output, gh's
+// marked as gh's; empty when it succeeded); a command that cannot start (proc_open fails) gives status -1
+$run = static function (array $command): array {
+    $process = @proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__));
+    if (!is_resource($process)) {
+        return [-1, '', "$command[0] is not installed"];
+    }
     fclose($pipes[0]);
-    stream_get_contents($pipes[1]);
+    $out = (string) stream_get_contents($pipes[1]);
     $error = trim((string) stream_get_contents($pipes[2]));
     fclose($pipes[1]);
     fclose($pipes[2]);
-    $status = proc_close($immutable);
-    $why = $status === 0 ? null : 'gh: '.($error !== '' ? strtok($error, "\n") : "exit $status");
-}
-if ($why === null) {
+    $status = proc_close($process);
+    $lines = explode("\n", $error);
+    $why = $error !== '' ? trim(end($lines)) : "exit $status";
+    return [$status, $out, $status === 0 ? '' : ($command[0] !== 'gh' || str_starts_with($why, 'gh: ') ? $why : "gh: $why")];
+};
+
+// 5. immutable releases on the repository (a published release's tag and files never change): gh's login must be an
+// owner's or admin's; without it the steps are printed, nothing fails
+[, , $why] = $run(['gh', 'api', '-X', 'PUT', "repos/$repository/immutable-releases"]);
+if ($why === '') {
     fwrite(STDOUT, "Immutable releases are on for $repository.\n");
 } else {
     fwrite(STDOUT, "Immutable releases are NOT on for $repository ($why). An owner or admin of the repository switches them on once,\n"
         ."before the first release: gh api -X PUT repos/$repository/immutable-releases, or on GitHub: Settings → General →\n"
         ."Releases → \"Enable release immutability\". The repository is --repository's (default: the package); the release\n"
         ."workflow warns on every release until they are on.\n");
+}
+
+// 6. the host's pins (bin/host-pins.sh init, with gh's login): dev/host.lock on the newest dev host release, and
+// .github/host-artifact on the newest host artifact a full CI run of School OS tested, so the first host trial runs;
+// without them the template's dev/host.lock stays and no host artifact is pinned: the steps are printed
+[, $said, $why] = $run(['bash', 'bin/host-pins.sh', 'init']);
+if ($why === '') {
+    fwrite(STDOUT, $said);
+} else {
+    fwrite(STDOUT, "The host is NOT pinned ($why). With a gh login that may read the dev host's repository and the School OS host\n"
+        ."repository's Actions artifacts: bin/host-pins.sh init, then commit dev/host.lock and .github/host-artifact. Until then\n"
+        ."the host trial is \"not available\".\n");
+}
+
+// 7. the dev host workflow (.github/workflows/dev-host.yml) opens its pull request with the run's own token: Actions
+// may create pull requests in the repository (an owner's or admin's login; an organisation's policy may forbid it)
+[, , $why] = $run(['gh', 'api', '-X', 'PUT', "repos/$repository/actions/permissions/workflow", '-f', 'default_workflow_permissions=read',
+    '-F', 'can_approve_pull_request_reviews=true']);
+if ($why === '') {
+    fwrite(STDOUT, "GitHub Actions may open pull requests in $repository (the dev host workflow).\n");
+} else {
+    fwrite(STDOUT, "GitHub Actions may NOT open pull requests in $repository ($why): the dev host workflow\n"
+        ."cannot follow the dev host. An owner or admin switches it on once: Settings → Actions → General → \"Allow GitHub\n"
+        ."Actions to create and approve pull requests\" (the organisation's Actions policy must allow it too).\n");
+}
+
+// 8. the read-only GitHub App's credentials, which the host trial and the dev host workflow read with: set by whoever
+// holds the App's key, never by this script; what is missing is named
+$missing = [];
+foreach ([['variable', 'SOS_READ_APP_ID'], ['secret', 'SOS_READ_APP_PRIVATE_KEY']] as [$kind, $credential]) {
+    [$status, $list] = $run(['gh', $kind, 'list', '-R', $repository, '--json', 'name', '--jq', '.[].name']);
+    if ($status !== 0 || !in_array($credential, explode("\n", trim($list)), true)) {
+        $missing[] = "the $kind $credential";
+    }
+}
+if ($missing === []) {
+    fwrite(STDOUT, "The read-only GitHub App's credentials are set in $repository.\n");
+} else {
+    fwrite(STDOUT, "Missing in $repository (or not readable with gh's login): ".implode(', ', $missing).". The host trial reads the pinned host\n"
+        ."artifact and the dev host workflow the dev host's releases with the read-only GitHub App: whoever holds its key sets\n"
+        ."them (gh variable set SOS_READ_APP_ID -R $repository; gh secret set SOS_READ_APP_PRIVATE_KEY -R $repository < key.pem),\n"
+        ."and the App is installed on the host repository (Actions: read) and on the dev host's repository (Contents: read).\n");
 }
 
 fwrite(STDOUT, "$package ($name, $namespace) is ready".($withoutAdapter ? ', without the adapter' : ($adapterOnly ? ', the adapter only' : ''))

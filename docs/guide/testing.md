@@ -55,6 +55,40 @@ vendor/bin/module-boundary             # only the API, Psr\, PHP and the module'
 - **The repository**: `tests/RepositoryContentTest.php` keeps out planning ids, real addresses and private hosts;
   `tests/GuideVersionTest.php` keeps the guides' SDK line equal to the installed API and test kit.
 
+## The host trial
+
+Apart from `./ci.sh`, the workflow `host-trial.yml` attaches the module to a real School OS host on every pull request
+and push that changes something it checks (not the documentation or the other workflows), switches it on and runs its
+host tests (`tests/host/*Test.php`, when it has some). Its result is the check run „Host trial result”: passed, failed,
+skipped (the same content passed before on the same host: that run is named) or not available (no host: the reason and
+its fix are named). It is no gate of a merge or a release.
+
+The host is one of two pins, both written by `bin/host-pins.sh`, never by hand:
+
+| Pin | The host | Read with |
+|---|---|---|
+| `dev/host.lock` | the dev host image of a dev host release, by digest ([dev-host.md](dev-host.md)) | the run's token, when the repository may pull the dev-host package (its package settings, „Manage Actions access”) |
+| `.github/host-artifact` | a host artifact of the School OS host repository (`<sha256>  school-os-host-<commit>.tar.gz`), kept there for 90 days: downloaded and checked against the pin (`bin/fetch-host.sh`), installed with Composer (`bin/host-trial.sh`) | the read-only GitHub App: variable `SOS_READ_APP_ID`, secret `SOS_READ_APP_PRIVATE_KEY` |
+
+The image comes first; when the run cannot pull it, the host artifact. `bin/init.php` writes both pins for a new module
+(the newest dev host release, and the newest host artifact a full CI run of School OS tested) and names what the
+repository still needs (the App's credentials, Actions' right to open pull requests). A module with a built-in copy in
+the host takes it out first with its own `bin/host-prepare.sh`.
+
+**The pins follow the dev host's releases**, nothing else: the workflow `dev-host.yml` (weekdays, or by hand) looks for a
+dev host release newer than the one `dev/host.lock` names. With one, `bin/host-pins.sh follow` moves `dev/host.lock` to
+its `host.lock` and `.github/host-artifact` to the host artifact that release is built from (never a newer one), in one
+pull request on the branch `dev-host/<version>`; the host trial runs on it, and the pull request is merged when the trial
+passed. Failed, skipped or not available, it stays open for a person (an older one is closed when a newer release
+comes). A new School OS commit or host artifact alone opens nothing: the module follows released versions. The
+workflow needs the App installed on the dev host's repository (`Contents: Read-only`) and, in the repository's Actions
+settings, „Allow GitHub Actions to create and approve pull requests”; the pull request of the run's token starts no
+workflow of its own, so the host trial is called from `dev-host.yml` itself, and `ci.yml` (which does not read the pins)
+does not run on it.
+
+Locally: `bin/host-pins.sh follow` (or `init`) with a `gh` login that may read the dev host's repository writes the same
+pins; `bin/dev up` and `bin/dev check` try the module on the image.
+
 ## Debugging
 
 - **A registration fails** with `InvalidRegistration`: the message names the field and its rule; the unit test with

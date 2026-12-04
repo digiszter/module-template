@@ -7,7 +7,8 @@
 #   bin/host-trial-plan.sh plan      writes state, source, reason, host to $GITHUB_OUTPUT (and says them)
 #   bin/host-trial-plan.sh result STATE TRIAL_RESULT REASON HOST
 #                                    the final result: a check run "Host trial: <result>" on the commit (conclusion
-#                                    success, failure, skipped or neutral) and the job summary; exit 1 when it failed
+#                                    success, failure, skipped or neutral, also as conclusion= in $GITHUB_OUTPUT) and the
+#                                    job summary; exit 1 when it failed
 #
 # What the trial checks: every file of the repository but the documentation and the other workflows (IGNORE below). A
 # pull request or push runs it when such a file changed, and not when a passed trial of this workflow already ran on the
@@ -15,7 +16,8 @@
 # The host, in this order: the dev host image of dev/host.lock (the released, digest-pinned dev host: it does not
 # expire), when the repository has an image trial (IMAGE_TRIAL=1) and the run's token may pull it; else the host
 # artifact of .github/host-artifact, read with the read-only GitHub App (HAVE_APP=1) and found by the step before
-# (ARTIFACT_FOUND=yes; no: it expired or was never made); else not available.
+# (ARTIFACT_FOUND=yes; no: it expired or was never made); else not available. Both pins are written by bin/host-pins.sh:
+# at bin/init.php, then with each dev host release (.github/workflows/dev-host.yml).
 #
 # Environment: GITHUB_* of the run, GH_TOKEN (the run's token: actions: read and checks: read for `plan`, checks: write
 # for `result`), BASE (the pull request's base or the push's previous commit), HEAD_SHA (the commit the result belongs
@@ -23,7 +25,7 @@
 # Needs git (a full clone), jq, curl, docker, sha256sum. Exit code: 0 done, 1 a failed trial or a failure, 2 usage.
 set -euo pipefail
 
-IGNORE='^(README\.md|CHANGELOG\.md|LICENSE|NOTICE|AGENTS\.md|CONTRIBUTING\.md|\.gitignore|renovate\.json|docs/.*|\.github/workflows/(ci|release|template)\.yml)$'
+IGNORE='^(README\.md|CHANGELOG\.md|LICENSE|NOTICE|AGENTS\.md|CONTRIBUTING\.md|\.gitignore|renovate\.json|docs/.*|\.github/workflows/(ci|release|template|dev-host)\.yml)$'
 api="${GITHUB_API_URL:-https://api.github.com}"
 gh_api() { curl -fsS -H 'Accept: application/vnd.github+json' -H "Authorization: Bearer $GH_TOKEN" "$@"; }
 out() { printf '%s=%s\n' "$1" "$2" >> "${GITHUB_OUTPUT:-/dev/stdout}"; }
@@ -90,9 +92,9 @@ plan() {
     if [ "${IMAGE_TRIAL:-0}" = 1 ] && [ -n "$lock" ]; then
         out reason "the dev host image of dev/host.lock cannot be pulled with this run's token (grant this repository read access on the dev-host package)"
     elif [ -z "$pin" ]; then
-        out reason "no host is pinned (.github/host-artifact)"
+        out reason "no host is pinned (.github/host-artifact: bin/host-pins.sh init writes it)"
     elif [ "${HAVE_APP:-0}" = 1 ]; then
-        out reason "the pinned host artifact is not there (a host artifact is kept for 90 days, or it was never made): move the pin (bin/fetch-host.sh pin), or use the dev host image (dev/host.lock)"
+        out reason "the pinned host artifact is not there (a host artifact is kept for 90 days, or it was never made): the next dev host release moves the pin (.github/workflows/dev-host.yml), bin/host-pins.sh init moves it to the newest tested host now; or grant this repository read access on the dev-host package"
     else
         out reason "no credentials of the read-only GitHub App (variable SOS_READ_APP_ID, secret SOS_READ_APP_PRIVATE_KEY) to read the pinned host artifact"
     fi
@@ -114,6 +116,7 @@ result() {
     [ -z "$reason" ] || text+=$'\n\n'"$reason"
     [ "$conclusion" != skipped ] || text+=$'\n\n''A skipped trial is no pass: it names the run that passed on the same content.'
     printf '%s\n' "$text" >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+    out conclusion "$conclusion"
     jq -n --arg sha "$HEAD_SHA" --arg c "$conclusion" --arg t "Host trial: $title" --arg s "$text" \
         '{name: "Host trial result", head_sha: $sha, status: "completed", conclusion: $c, output: {title: $t, summary: $s}}' \
         | gh_api -X POST "$api/repos/$GITHUB_REPOSITORY/check-runs" --data-binary @- > /dev/null \
@@ -128,5 +131,5 @@ result() {
 case "${1:-}" in
     plan) plan ;;
     result) shift; result "$@" ;;
-    *) sed -n '7,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+    *) sed -n '7,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac
