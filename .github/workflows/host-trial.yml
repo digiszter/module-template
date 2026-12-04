@@ -1,21 +1,39 @@
 # The module's host trial: the module attached to a School OS host from this checkout, switched on, its compatibility
-# with the host (bin/dev check) and its host tests (tests/host/*Test.php, when it has some: bin/dev test-host), on the
-# dev host image pinned by dev/host.lock (the released, digest-pinned dev host: it does not expire, and no access to
-# the School OS repository is needed). Apart from the module's own CI (ci.yml: its tests on the released module API and
-# test kit, without a host).
+# with the host and its host tests (tests/host/*Test.php, when it has some). On the dev host image pinned by
+# dev/host.lock (bin/dev up, check, test-host: the released, digest-pinned dev host, which does not expire) when this
+# run's token may pull it; else (bin/host-trial.sh, with bin/host-integration.sh for the host tests) in the host artifact
+# pinned by .github/host-artifact, downloaded from the host repository's Actions artifacts and checked against the pin
+# before use (bin/fetch-host.sh). A host that carries the module built in has it taken out first (bin/host-prepare.sh,
+# when the module has one). No checkout of the host repository. Apart from the module's own CI (ci.yml: its tests on
+# the released module API and test kit, without a host).
 #
 # Impact-based, with one of four results (bin/host-trial-plan.sh; the check run "Host trial result"): passed, failed,
 # skipped (only the documentation or another workflow changed, or a trial of the same content on the same pinned host
-# passed before: that run is named; a skip is no pass) or not available (the image cannot be pulled: the repository
-# needs read access on the dev-host package, granted in its package settings, "Manage Actions access"). Never a gate:
-# neither a merge nor a release waits for it, and a newer dev host never turns it red: dev/host.lock is moved on purpose
-# (bin/dev pin).
+# passed before: that run is named; a skip is no pass) or not available (no host to run on: the reason and its fix are
+# named). Never a gate of a merge or a release, and a newer host never turns it red: the pins move with a dev host
+# release (dev-host.yml calls this workflow on the pull request that moves them, and merges it only when it passed).
+#
+# The host artifact is read with short-lived tokens of a read-only GitHub App (variable SOS_READ_APP_ID, secret
+# SOS_READ_APP_PRIVATE_KEY) installed on the host repository with `Actions: Read-only`; the host repository is not named
+# here: it is the repository among the App's installations that holds the pinned artifact. A host artifact is kept for
+# 90 days.
 name: Host trial
 
 on:
   push:
     branches: [main]
   pull_request:
+  # dev-host.yml: the trial of the commit that moves the pins (its pull request's head), its conclusion back
+  workflow_call:
+    inputs:
+      ref:
+        description: the commit to try (its result check run is written on it)
+        type: string
+        required: true
+    outputs:
+      conclusion:
+        description: the result check run's conclusion (success only when the trial passed)
+        value: ${{ jobs.result.outputs.conclusion }}
 
 permissions:
   contents: read
@@ -39,6 +57,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           fetch-depth: 0
           persist-credentials: false
       # the pinned host artifact, among the read-only App's installations: the repository that holds it is the host
@@ -89,11 +108,20 @@ jobs:
     permissions:
       contents: read
       packages: read
+    env:
+      DIGISZTER_ETC: ${{ github.workspace }}/.host-etc
+      DIGISZTER_DISPOSABLE_DB: '1'
+      # the host repository (owner/name) the plan job found: the App token is asked for it alone
+      SCHOOL_OS_HOST_REPOSITORY: ${{ needs.plan.outputs.repository }}
     steps:
+      # the dev host image of dev/host.lock: the module attached from this checkout, its compatibility, its host tests
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.plan.outputs.source == 'image'
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - name: The dev host, with this module attached
+        if: needs.plan.outputs.source == 'image'
         timeout-minutes: 15
         env:
           GH_TOKEN: ${{ github.token }}
@@ -101,10 +129,94 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           bin/dev up
       - name: Host trial on the dev host
+        if: needs.plan.outputs.source == 'image'
         timeout-minutes: 15
         run: |
           bin/dev check
           if ls tests/host/*Test.php > /dev/null 2>&1; then bin/dev test-host; else echo 'no host tests (tests/host/*Test.php): attached, switched on and compatible'; fi
+      # the host artifact of .github/host-artifact: the database's and the mail catcher's images come down while the
+      # host is fetched and prepared
+      - name: The images, in the background
+        if: needs.plan.outputs.source == 'artifact'
+        run: |
+          (docker pull -q mysql:8.0 && docker pull -q axllent/mailpit:v1.21) > "$RUNNER_TEMP/images.log" 2>&1 &
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.plan.outputs.source == 'artifact'
+        with:
+          ref: ${{ inputs.ref }}
+          path: package
+          persist-credentials: false
+      - id: host
+        if: needs.plan.outputs.source == 'artifact'
+        run: |
+          [[ "$SCHOOL_OS_HOST_REPOSITORY" =~ ^([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$ ]] || { echo 'SCHOOL_OS_HOST_REPOSITORY: owner/name'; exit 1; }
+          { echo "owner=${BASH_REMATCH[1]}"; echo "name=${BASH_REMATCH[2]}"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        if: needs.plan.outputs.source == 'artifact'
+        id: token
+        with:
+          app-id: ${{ vars.SOS_READ_APP_ID }}
+          private-key: ${{ secrets.SOS_READ_APP_PRIVATE_KEY }}
+          owner: ${{ steps.host.outputs.owner }}
+          repositories: ${{ steps.host.outputs.name }}
+          permission-actions: read
+      - name: The pinned host
+        if: needs.plan.outputs.source == 'artifact'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: package/bin/fetch-host.sh get package/.github/host-artifact host
+      # the host's sample settings, pointed at the runner's database
+      - name: The host's settings
+        if: needs.plan.outputs.source == 'artifact'
+        working-directory: host
+        run: |
+          mkdir -p "$DIGISZTER_ETC/naplok" "$DIGISZTER_ETC/mentes" "$DIGISZTER_ETC/secrets"
+          printf 'digiszter:\n  db_host: 127.0.0.1\n' > "$DIGISZTER_ETC/ci.yaml"
+          cp docker/secrets/* "$DIGISZTER_ETC/secrets/" && chmod 0600 "$DIGISZTER_ETC"/secrets/*
+          echo "DIGISZTER_CONFIG=$PWD/docker/config.yaml:$DIGISZTER_ETC/ci.yaml" >> "$GITHUB_ENV"
+          echo "DIGISZTER_SECRETS_DIR=$DIGISZTER_ETC/secrets" >> "$GITHUB_ENV"
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        if: needs.plan.outputs.source == 'artifact'
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, zip, mbstring, gd
+          coverage: none
+          tools: composer:v2
+      # before the database starts, which reads the host's schema files
+      - name: The host's dependencies, without a built-in copy of the module
+        if: needs.plan.outputs.source == 'artifact'
+        working-directory: host
+        run: |
+          composer install --no-interaction --no-progress
+          if [ -x ../package/bin/host-prepare.sh ]; then ../package/bin/host-prepare.sh .; fi
+      - name: MySQL 8.0 with the host's schema, and the mail catcher
+        if: needs.plan.outputs.source == 'artifact'
+        run: |
+          docker run -d --name db -p 3306:3306 \
+            -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=digiszter \
+            -e MYSQL_USER=digiszter -e MYSQL_PASSWORD=digiszter \
+            -v "$PWD/host/database/schema:/docker-entrypoint-initdb.d:ro" --tmpfs /var/lib/mysql \
+            mysql:8.0 \
+            --sql-mode=ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION
+          docker run -d --name mailpit -p 1025:1025 -e MP_SMTP_AUTH_ACCEPT_ANY=true -e MP_SMTP_AUTH_ALLOW_INSECURE=true axllent/mailpit:v1.21
+          echo "127.0.0.1 mailpit" | sudo tee -a /etc/hosts
+      - name: MySQL ready
+        if: needs.plan.outputs.source == 'artifact'
+        run: |
+          for _ in $(seq 1 90); do
+            docker logs db 2>&1 | grep -q "port: 3306  MySQL Community Server" && exit 0
+            sleep 2
+          done
+          echo "MySQL did not start" && docker logs db && exit 1
+      # installed from this checkout, switched on, its host tests (when it has some) in the host, removed again
+      - name: Host trial on the host artifact
+        if: needs.plan.outputs.source == 'artifact'
+        run: |
+          if ls package/tests/host/*Test.php > /dev/null 2>&1; then
+            package/bin/host-trial.sh host -- "$GITHUB_WORKSPACE/package/bin/host-integration.sh" .
+          else
+            package/bin/host-trial.sh host
+          fi
 
   # the result, one of four: a check run "Host trial result" on the commit (passed, failed, skipped, not available)
   result:
@@ -115,16 +227,20 @@ jobs:
     permissions:
       contents: read
       checks: write
+    outputs:
+      conclusion: ${{ steps.result.outputs.conclusion }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           sparse-checkout: bin/host-trial-plan.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - timeout-minutes: 2
+      - id: result
+        timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_SHA: ${{ inputs.ref || github.event.pull_request.head.sha || github.sha }}
           STATE: ${{ needs.plan.outputs.state }}
           TRIAL: ${{ needs.host.result }}
           REASON: ${{ needs.plan.outputs.reason }}

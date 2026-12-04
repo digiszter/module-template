@@ -48,8 +48,8 @@ subjects, nothing is written by hand ([releasing.md](https://github.com/digiszte
 | `docs/guide/` | the module developer's guide |
 | `tests/` | the tests (`tests/Support/`: the mock vendor) |
 | `dev/` | the development host's files: image pin, settings overlay, synthetic secrets, sample data, mock vendor |
-| `bin/` | `dev` (development host), `init.php` (template setup), `release.php` (release build), `host-trial-plan.sh` (host trial), `push-notes.php` (a sample HTTPS sender) |
-| `.github/workflows/` | CI, the host trial and the release |
+| `bin/` | `dev` (development host), `init.php` (template setup), `release.php` (release build), `host-pins.sh` (the host's pins), `host-trial-plan.sh`, `host-trial.sh`, `fetch-host.sh`, `host-integration.sh` (host trial), `push-notes.php` (a sample HTTPS sender) |
+| `.github/workflows/` | CI, the host trial, the dev host's pins (`dev-host.yml`) and the release |
 
 ## Compatibility
 

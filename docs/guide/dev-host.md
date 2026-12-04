@@ -11,8 +11,10 @@ the image is pulled by digest.
 
 The host is a private container image, `ghcr.io/digiszter/dev-host`; an account that may read its repository may pull
 it. The repository carries its launcher, `bin/dev` (the dev host release's `bin-dev`, unchanged), and the image's pin,
-`dev/host.lock` (the release's `host.lock`: the image by digest). Log in to the registry once, with the GitHub CLI's
-own token (it needs `read:packages`; no personal access token):
+`dev/host.lock` (the release's `host.lock`: the image by digest). `bin/init.php` pins the newest dev host release, and
+the workflow `dev-host.yml` moves the pin to each new release in a pull request, merged when the host trial passes on it
+([testing.md](testing.md), „The host trial”). Log in to the registry once, with the GitHub CLI's own token (it needs
+`read:packages`; no personal access token):
 
 ```sh
 gh auth refresh -h github.com -s read:packages
@@ -40,7 +42,7 @@ bin/dev contracts         # the host's contracts (module API, test kit, integrat
 bin/dev test-host         # tests/host/*Test.php with the host's PHPUnit, if the module has any
 bin/dev reset             # a fresh database and school
 bin/dev down              # stop; the data stays
-bin/dev pin <image ref>   # pin another image (a dev host release's tag or digest) in dev/host.lock
+bin/dev pin <image ref>   # pin another image (a tag or digest) in dev/host.lock: no release version, so dev-host.yml no longer follows it
 ```
 
 The synthetic school's users are in the header's DEV user switcher: an administrator, a teacher without rights, a
@@ -52,7 +54,9 @@ sample names like the other teachers. To see who you are, open your own page (yo
 beállítások”): it shows the account's e-mail address, the one `bin/dev status` lists.
 
 The host's state is under `.dev/` (ignored by git). Commit `dev/host.lock`: everybody working on the module, and its
-CI if it runs the host, uses the same image.
+host trial, uses the same image. It moves with the dev host's releases (`bin/host-pins.sh follow`, which `dev-host.yml`
+runs): the comment line names the release's version, the next one is compared with it. A lock written by `bin/dev pin`
+names none; `bin/host-pins.sh follow` puts the newest release's lock back.
 
 ## How the repository is installed
 
@@ -72,7 +76,7 @@ CI if it runs the host, uses the same image.
 
 | File | What the host does with it |
 |---|---|
-| `dev/host.lock` | the image, by digest (`#` comment lines allowed) |
+| `dev/host.lock` | the image, by digest (`#` comment lines allowed; the release's version in the comment) |
 | `dev/settings.yaml` | an overlay at the end of the host's configuration: the module's settings, integration switches, adapter bindings; `${DEV_HOST_MOCK_URL}` (`https://mock/`, a private address: `lan: true`) is filled in |
 | `dev/secrets/<name>` | the secrets the bindings name (`{secret: <name>}`); synthetic values only |
 | `dev/sample-school/<module>.php` | the module's sample data, loaded on a fresh database (and by `bin/dev sample`): a `SampleSchoolModule` returning the values it writes and loading them through the module's own classes, never by mail or notification |
