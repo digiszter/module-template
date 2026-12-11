@@ -12,8 +12,9 @@ needed, and no login: the image is public and pulled by digest.
 The image is `school-os-dev`, published with every School OS release (`ghcr.io/sitya/school-os-dev` today; when School
 OS's repository moves, its new place is pinned once: `SCHOOL_OS_DEV_IMAGE=<registry>/<owner>/school-os-dev
 bin/host-pins.sh follow`, which always moves the pin there: to the channel's newest release, else the pinned version,
-else the newest release there). The repository carries `bin/dev` (the launcher the image carries, unchanged) and the pin,
-`dev/host.lock`: one School OS release and its development image by digest, the same locally and in the host trial ([testing.md](testing.md), „The host trial”).
+else the newest release there). The repository carries `bin/dev` (the launcher the image carries, unchanged) and the
+pin, `dev/host.lock`: one School OS release and its development image by digest, the same locally and in the host
+trial ([testing.md](testing.md), „The host trial”).
 
 ```sh
 bin/dev up
