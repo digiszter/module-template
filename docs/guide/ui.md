@@ -6,7 +6,7 @@ A module's screens live in the host's frame and look like every other screen: th
 the title bar, the stylesheets, htmx, the toasts and the dialog. The module brings the page's content, its fragments
 and, where needed, a small stylesheet of its own. The live catalogue of the frame's components (buttons, tables,
 forms, cards, tabs, dialogs, icons) is the host's style guide page, `/styleguide`, on the development host
-([dev-host.md](dev-host.md)): use what it shows before writing your own CSS.
+([dev-image.md](dev-image.md)): use what it shows before writing your own CSS.
 
 ## A screen
 

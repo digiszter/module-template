@@ -48,7 +48,7 @@ vendor/bin/module-boundary             # only the API, Psr\, PHP and the module'
   `FakeSettings` does not. Test the registered `Setting` itself: `RecordingRegistrar::of($module)->settings['posters_url']`
   gives its `pattern` (with delimiters, for `preg_match()`), `min`, `max` and `choices`; assert that a good value
   matches and a wrong one does not (`tests/WebsitePostersTest.php`, `testItsSettingTakesOnlyAnHttpsAddressOrNothing`).
-- **The migrations** are SQL for the host's MySQL: the development host runs them (`bin/dev migrate`, [dev-host.md](dev-host.md)); keep the SQL of
+- **The migrations** are SQL for the host's MySQL: the development image runs them (`bin/dev migrate`, [dev-image.md](dev-image.md)); keep the SQL of
   the tests' SQLite tables in step with them.
 - **An adapter**: [adapters.md](adapters.md), „Testing an adapter”.
 - **A handler of a function**: `InboundConformance::problems($handler, $valid, $invalid, $committed)`.
@@ -57,37 +57,26 @@ vendor/bin/module-boundary             # only the API, Psr\, PHP and the module'
 
 ## The host trial
 
-Apart from `./ci.sh`, the workflow `host-trial.yml` attaches the module to a real School OS host on every pull request
-and push that changes something it checks (not the documentation or the other workflows), switches it on and runs its
-host tests (`tests/host/*Test.php`, when it has some). Its result is the check run „Host trial result”: passed, failed,
-skipped (the same content passed before on the same host: that run is named) or not available (no host: the reason and
-its fix are named). It is no gate of a merge or a release.
+Apart from `./ci.sh`, the workflow `host-trial.yml` attaches the module to a real School OS on every pull request and
+push that changes something it checks (not the documentation or the other workflows), switches it on and runs its host
+tests (`tests/host/*Test.php`, when it has some): `bin/dev up`, `bin/dev check` and `bin/dev test-host`, on the release
+`dev/host.lock` pins, as locally ([dev-image.md](dev-image.md)). Its result is the check run „Host trial result”:
+passed, failed, skipped (the same content passed before on the same pinned release: that run is named) or not available
+(no host to run on: the reason and its fix are named). Not available is also the answer when the pinned release's
+module API is not the one `composer.json` requires: no compatible School OS release yet, never a false pass or a red
+trial. It is no gate of a merge or a release. The image is public and pulled anonymously: the trial needs no login, no
+secret and no access to School OS's source. A module with a built-in copy in the host takes it out first with its own
+`bin/host-prepare.sh`.
 
-The host is one of two pins, both written by `bin/host-pins.sh`, never by hand:
-
-| Pin | The host | Read with |
-|---|---|---|
-| `dev/host.lock` | the dev host image of a dev host release, by digest ([dev-host.md](dev-host.md)) | the run's token, when the repository may pull the dev-host package (its package settings, „Manage Actions access”) |
-| `.github/host-artifact` | a host artifact of the School OS host repository (`<sha256>  school-os-host-<commit>.tar.gz`), kept there for 90 days: downloaded and checked against the pin (`bin/fetch-host.sh`), installed with Composer (`bin/host-trial.sh`) | the read-only GitHub App: variable `SOS_READ_APP_ID`, secret `SOS_READ_APP_PRIVATE_KEY` |
-
-The image comes first; when the run cannot pull it, the host artifact. `bin/init.php` writes both pins for a new module
-(the newest dev host release, and the newest host artifact a full CI run of School OS tested) and names what the
-repository still needs (the App's credentials, Actions' right to open pull requests). A module with a built-in copy in
-the host takes it out first with its own `bin/host-prepare.sh`.
-
-**The pins follow the dev host's releases**, nothing else: the workflow `dev-host.yml` (weekdays, or by hand) looks for a
-dev host release newer than the one `dev/host.lock` names. With one, `bin/host-pins.sh follow` moves `dev/host.lock` to
-its `host.lock` and `.github/host-artifact` to the host artifact that release is built from (never a newer one), in one
-pull request on the branch `dev-host/<version>`; the host trial runs on it, and the pull request is merged when the trial
-passed. Failed, skipped or not available, it stays open for a person (an older one is closed when a newer release
-comes). A new School OS commit or host artifact alone opens nothing: the module follows released versions. The
-workflow needs the App installed on the dev host's repository (`Contents: Read-only`) and, in the repository's Actions
-settings, „Allow GitHub Actions to create and approve pull requests”; the pull request of the run's token starts no
-workflow of its own, so the host trial is called from `dev-host.yml` itself, and `ci.yml` (which does not read the pins)
-does not run on it.
-
-Locally: `bin/host-pins.sh follow` (or `init`) with a `gh` login that may read the dev host's repository writes the same
-pins; `bin/dev up` and `bin/dev check` try the module on the image.
+**The pin follows School OS's releases**, nothing else: the workflow `school-os.yml` (weekdays, or by hand) runs
+`bin/host-pins.sh follow`. When the registry has a release of the lock's channel newer than the pinned one, it moves
+`dev/host.lock` to that release's development image in one pull request on the branch `school-os/<version>`; the host
+trial runs on it, and the pull request is merged when the trial passed. Failed, skipped or not available, it stays open
+for a person (an older one is closed when a newer release comes). A new School OS commit alone opens nothing. The
+workflow needs, in the repository's Actions settings, „Allow GitHub Actions to create and approve pull requests”
+(`bin/init.php` switches it on with an owner's `gh` login, or names the step); the pull request of the run's token starts
+no workflow of its own, so the host trial is called from `school-os.yml` itself, and `ci.yml` (which does not read the
+pin) does not run on it.
 
 ## Debugging
 
@@ -101,7 +90,7 @@ pins; `bin/dev up` and `bin/dev check` try the module on the image.
   HTTP call with `OutboundHttp`, a foreign table with a registration.
 - **In the host**: the module's log channel (its `LoggerInterface`, `bin/dev logs`), the host's startup message for a
   module that does not start, the HTTP status of a route (401 not logged in, 403 no right, 404 module off or unknown
-  route, 422 `InvalidInput`), `bin/dev contracts` for a collision ([dev-host.md](dev-host.md)).
+  route, 422 `InvalidInput`), `bin/dev contracts` for a collision ([dev-image.md](dev-image.md)).
 - **An adapter in the host**: `Adapters::status()` says why it is unavailable (`unbound`, `disabled`,
   `unknown_provider`, `incompatible`, `missing_capability`, `held`, `foreign`); the host's integration log has the
   outcomes by count. A `permanent` outcome for an address means it is not in the binding's endpoints.

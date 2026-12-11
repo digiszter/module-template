@@ -1,120 +1,160 @@
 #!/usr/bin/env bash
-# The two pins of the module's School OS host, written from what is released, never by hand:
-#   dev/host.lock          the dev host image by digest: a dev host release's host.lock, unchanged
-#   .github/host-artifact  the host artifact of the host trial (.github/workflows/host-trial.yml) when the dev host image
-#                          cannot be pulled: `<sha256>  school-os-host-<commit>.tar.gz`
+# The module's School OS pin, dev/host.lock: one School OS release and its public development image (school-os-dev) by
+# digest, which bin/dev runs locally and the host trial (.github/workflows/host-trial.yml) runs in CI. Written from what
+# the registry has released, never by hand; read anonymously: no login, no token, no access to School OS's source.
 #
-#   bin/host-pins.sh init     both for a new module (bin/init.php): dev/host.lock from the newest dev host release, and
-#                             the newest host artifact a full CI run of School OS tested (its record
-#                             school-os-host-tested-<commit>, with its archive's sha256), still kept in the host repository
-#   bin/host-pins.sh follow   both from the newest dev host release, when it is newer than the one dev/host.lock names:
-#                             its host.lock and the host artifact it is built from (its own .github/host-artifact), never a
-#                             newer one: a new School OS commit or artifact alone moves nothing (.github/workflows/dev-host.yml)
+#   bin/host-pins.sh follow [--channel stable|fast]
+#       the newest release of the channel, when it is newer than the pinned one (.github/workflows/school-os.yml); the
+#       channel is kept in the lock (default stable: the releases X.Y.Z; fast: also X.Y.Z-fast.N). Until a stable
+#       release exists, a stable pin stays where it is. With SCHOOL_OS_DEV_IMAGE (the image moved) the pin always moves
+#       to the new place: the channel's newest release there, else the pinned version, else the newest release there
+#   bin/host-pins.sh pin VERSION [--channel stable|fast]
+#       one release by its version (e.g. back to an older one; the next follow moves it on again)
 #
-# The host repository: SCHOOL_OS_HOST_REPOSITORY (owner/name), else the one the dev host release's pin names.
-# Environment: GH_TOKEN for gh, a token that may read the dev host's repository (contents) and, for init, the host
-# repository's Actions artifacts; GITHUB_OUTPUT (follow: tag=, moved=yes|no). Needs gh, jq, unzip, base64.
-# Exit code: 0 done (also: nothing to move), 1 a failure, 2 usage.
+# dev/host.lock: comment lines (the version and the channel), then the image by digest:
+#   # School OS 1.2.3: its development image, by digest. Channel: stable.
+#   ghcr.io/<owner>/school-os-dev@sha256:<64 hex>
+# The image's repository is the lock's, or SCHOOL_OS_DEV_IMAGE (<registry>/<owner>/school-os-dev: where the image moved).
+# A digest is taken only when the manifest's own bytes hash to it. A registry on localhost is read over plain HTTP.
+# Environment: GITHUB_OUTPUT (version=, moved=yes|no). Needs curl, jq, sha256sum. Exit code: 0 done (also: nothing to
+# move), 1 a failure, 2 usage.
 set -euo pipefail
-DEV_HOST="${DEV_HOST_REPOSITORY:-digiszter/dev-host}"
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
-lock_file="$root/dev/host.lock" pin_file="$root/.github/host-artifact"
+lock_file="$root/dev/host.lock"
 work="$(mktemp -d "${TMPDIR:-/tmp}/host-pins.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 fail() { echo "bin/host-pins.sh: $*" >&2; exit 1; }
+usage() { sed -n '6,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 out() { [ -z "${GITHUB_OUTPUT:-}" ] || printf '%s=%s\n' "$1" "$2" >> "$GITHUB_OUTPUT"; }
-LOCK_RE='^[a-z0-9.:-]+(/[a-z0-9._-]+)+@sha256:[0-9a-f]{64}$'
-PIN_RE='^[0-9a-f]{64}  school-os-host-([0-9a-f]{40})\.tar\.gz$'
+VERSION_RE='^[0-9]+\.[0-9]+\.[0-9]+(-fast\.[0-9]+)?$'
+IMAGE_RE='^[a-z0-9.:-]+(/[a-z0-9._-]+)+$'
+MANIFESTS='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json'
 
-# the newest dev host release's tag
-latest_tag() {
-    local tag
-    tag="$(gh api "repos/$DEV_HOST/releases/latest" --jq .tag_name)" || fail "no release of $DEV_HOST can be read"
-    [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "$DEV_HOST: the newest release's tag is no version ($tag)"
-    echo "$tag"
+command="${1:-}"
+[ $# -gt 0 ] && shift
+want='' channel=''
+case "$command" in
+    follow) ;;
+    pin) [ $# -ge 1 ] || usage; want="$1"; shift; [[ "$want" =~ $VERSION_RE ]] || fail "not a School OS version: $want" ;;
+    *) usage ;;
+esac
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --channel) channel="${2:-}"; shift 2 || usage; [[ "$channel" =~ ^(stable|fast)$ ]] || usage ;;
+        *) usage ;;
+    esac
+done
+
+# the pin as it is: its image line, its version and channel (empty when the lock has none)
+line="$(grep -svE '^\s*(#|$)' "$lock_file" | head -1 || :)"
+current="$(sed -nE 's/^# School OS ([0-9]+\.[0-9]+\.[0-9]+(-fast\.[0-9]+)?): .*/\1/p' "$lock_file" 2> /dev/null | head -1 || :)"
+channel="${channel:-$(sed -nE 's/.* Channel: (stable|fast)\..*/\1/p' "$lock_file" 2> /dev/null | head -1 || :)}"
+channel="${channel:-stable}"
+image="${SCHOOL_OS_DEV_IMAGE:-${line%@*}}"
+[[ "$image" =~ $IMAGE_RE ]] || fail "no image repository (dev/host.lock names none: SCHOOL_OS_DEV_IMAGE=<registry>/<owner>/school-os-dev)"
+registry="${image%%/*}" path="${image#*/}"
+scheme=https
+case "$registry" in localhost | localhost:* | 127.0.0.1 | 127.0.0.1:*) scheme=http ;; esac
+base="$scheme://$registry/v2/$path"
+
+# an anonymous pull token, when the registry asks for one (its WWW-Authenticate challenge names where)
+auth=()
+challenge="$(curl -sS -o /dev/null -D - "$base/tags/list" | tr -d '\r' | sed -nE 's/^[Ww][Ww][Ww]-[Aa]uthenticate: Bearer (.*)/\1/p' || :)"
+if [ -n "$challenge" ]; then
+    field() { sed -nE "s/.*$1=\"([^\"]*)\".*/\1/p" <<< "$challenge"; }
+    realm="$(field realm)"
+    [ -n "$realm" ] || fail "$registry: no token service named"
+    token="$(curl -fsS -G "$realm" --data-urlencode "service=$(field service)" --data-urlencode "scope=repository:$path:pull" \
+        | jq -er .token)" || fail "$registry: no anonymous pull token for $path (is the package public?)"
+    auth=(-H "Authorization: Bearer $token")
+fi
+get() { curl -fsS "${auth[@]}" "$@"; }
+
+# the release tags (cosign's sha256-* and other tags left out), oldest first by School OS's order: X.Y.Z-fast.N before X.Y.Z
+releases() {
+    local url="$base/tags/list?n=1000" next
+    : > "$work/tags"
+    while [ -n "$url" ]; do
+        get -D "$work/headers" "$url" | jq -r '.tags // [] | .[]' >> "$work/tags" || fail "$image: its tags cannot be read"
+        next="$(tr -d '\r' < "$work/headers" | sed -nE 's/^[Ll]ink: <([^>]*)>; rel="next".*/\1/p')"
+        url="${next:+$scheme://$registry$next}"
+    done
+    grep -E "$VERSION_RE" "$work/tags" | awk -F'[.-]' '{ print $1, $2, $3, ($4 == "" ? 1 : 0), ($5 == "" ? 0 : $5), $0 }' \
+        | sort -n -k1,1 -k2,2 -k3,3 -k4,4 -k5,5 | awk '{ print $6 }' || :
 }
-# a release's host.lock, checked: its image line by digest, its version in the comment
-release_lock() {
-    gh release download "$1" -R "$DEV_HOST" -p host.lock -O "$work/host.lock" --clobber || fail "$DEV_HOST $1: no host.lock"
-    [ "$(grep -vcE '^\s*(#|$)' "$work/host.lock")" = 1 ] && grep -vE '^\s*(#|$)' "$work/host.lock" | grep -qE "$LOCK_RE" \
-        || fail "$DEV_HOST $1: its host.lock is not one image by digest"
-    grep -qF "(dev host $1)" "$work/host.lock" || fail "$DEV_HOST $1: its host.lock does not name the version"
+# a release's place in that order (0: not a release of the image)
+rank() { grep -nxF "$1" "$work/releases" | cut -d: -f1 | grep . || echo 0; }
+# a release's image by digest, the digest checked against the manifest's own bytes
+resolve() {
+    local digest
+    get -o "$work/manifest" -D "$work/headers" -H "Accept: $MANIFESTS" "$base/manifests/$1" || fail "$image:$1 cannot be read"
+    digest="sha256:$(sha256sum < "$work/manifest" | cut -c1-64)"
+    grep -qixF "docker-content-digest: $digest" <(tr -d '\r' < "$work/headers") \
+        || fail "$image:$1: the registry's digest is not its manifest's ($digest)"
+    echo "$image@$digest"
 }
-# the dev host release's own pin of its host artifact (its repository's .github/host-artifact at the tag)
-release_pin() {
-    gh api "repos/$DEV_HOST/contents/.github/host-artifact?ref=$1" --jq .content | base64 -d > "$work/release-pin" \
-        || fail "$DEV_HOST $1: no .github/host-artifact"
-    grep -vE '^\s*(#|$)' "$work/release-pin" | grep -qE "$PIN_RE" || fail "$DEV_HOST $1: its .github/host-artifact holds no pin"
-}
-# the module's pin file: what it is, where it comes from, the line
-write_pin() {
-    local line="$1" note="$2" commit
-    [[ "$line" =~ $PIN_RE ]] || fail "not a pin: $line"
-    commit="${BASH_REMATCH[1]}"
-    mkdir -p "$root/.github"
-    cat > "$pin_file" <<EOF
-# The School OS host of the host trial (.github/workflows/host-trial.yml) when the dev host image of dev/host.lock cannot
-# be pulled: a host artifact of the host repository, kept there for 90 days. Written by bin/host-pins.sh (at bin/init.php
-# the newest tested host, then the host of each new dev host release, with dev/host.lock): never edited by hand.
-# host: ${commit:0:12} ($note)
-$line
+write() {
+    local version="$1" pinned="$2"
+    mkdir -p "$root/dev"
+    cat > "$lock_file" <<EOF
+# School OS $version: its development image, by digest. Channel: $channel.
+# Written by bin/host-pins.sh (follow, pin), never by hand; bin/dev pin REF is a local override that follow replaces.
+$pinned
 EOF
 }
 
-case "${1:-}" in
-    init)
-        tag="$(latest_tag)"
-        release_lock "$tag"
-        host="${SCHOOL_OS_HOST_REPOSITORY:-}"
-        if [ -z "$host" ]; then
-            release_pin "$tag"
-            host="$(sed -nE 's~^# source: \S+/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)$~\1~p' "$work/release-pin" | head -1)"
-            [ -n "$host" ] || fail "$DEV_HOST $tag: its pin names no host repository (SCHOOL_OS_HOST_REPOSITORY: owner/name)"
-        fi
-        # the host repository's artifacts, newest first: the newest tested record whose host artifact is still kept
-        : > "$work/artifacts"
-        for page in 1 2 3 4 5; do
-            gh api "repos/$host/actions/artifacts?per_page=100&page=$page" > "$work/page" \
-                || fail "the Actions artifacts of the host repository cannot be read"
-            jq -c '.artifacts[] | select(.expired | not)' "$work/page" >> "$work/artifacts"
-            [ "$(jq '.artifacts | length' "$work/page")" = 100 ] || break
-        done
-        line='' tested=''
-        while read -r id name; do
-            commit="${name#school-os-host-tested-}"
-            grep -q "\"name\":\"school-os-host-$commit\"" "$work/artifacts" || continue
-            rm -rf "$work/tested" && mkdir "$work/tested"
-            gh api "repos/$host/actions/artifacts/$id/zip" > "$work/tested.zip" && unzip -q -o "$work/tested.zip" -d "$work/tested" \
-                || fail "$name cannot be downloaded"
-            jq -e --arg c "$commit" '.commit == $c and .archive.file == "school-os-host-\($c).tar.gz"
-                and (.archive.sha256 | test("^[0-9a-f]{64}$"))' "$work/tested/tested.json" > /dev/null || fail "$name: tested.json does not hold"
-            line="$(jq -r '"\(.archive.sha256)  \(.archive.file)"' "$work/tested/tested.json")"
-            tested="$(jq -r '.tested_by // "" | sub(".*/runs/"; "run ")' "$work/tested/tested.json")"
-            break
-        done < <(jq -r 'select(.name | test("^school-os-host-tested-[0-9a-f]{40}$")) | "\(.id) \(.name)"' "$work/artifacts")
-        [ -n "$line" ] || fail "no tested host artifact is kept in the host repository (a host artifact is kept for 90 days)"
-        mkdir -p "$root/dev"
-        cp "$work/host.lock" "$lock_file"
-        write_pin "$line" "the newest tested host at bin/init.php${tested:+; tested: $tested}"
-        commit="${line##*school-os-host-}"
-        echo "dev/host.lock: the dev host $tag. .github/host-artifact: the tested host ${commit%.tar.gz}"
-        ;;
+releases > "$work/releases"
+[ -s "$work/releases" ] || fail "$image has no School OS release"
+case "$command" in
     follow)
-        tag="$(latest_tag)"
-        out tag "$tag"
-        current="$(sed -nE 's/.*\(dev host ([0-9]+\.[0-9]+\.[0-9]+)\).*/\1/p' "$lock_file" 2> /dev/null | head -1 || :)"
-        if [ -n "$current" ] && [ "$(printf '%s\n%s\n' "$current" "$tag" | sort -V | tail -1)" = "$current" ]; then
-            echo "dev/host.lock names the dev host $current; the newest release is $tag: nothing to move"
+        if [ "$channel" = stable ]; then
+            target="$(grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' "$work/releases" | tail -1 || :)"
+        else
+            target="$(tail -1 "$work/releases")"
+        fi
+        # a new place of the image (SCHOOL_OS_DEV_IMAGE): the pin always moves there, to the channel's newest release,
+        # or the pinned version when it is newer or the channel has none yet, or else the newest release there
+        if [ -n "$line" ] && [ "${line%@*}" != "$image" ]; then
+            if [ -n "$current" ] && grep -qxF "$current" "$work/releases" \
+                && { [ -z "$target" ] || [ "$(rank "$current")" -gt "$(rank "$target")" ]; }; then
+                target="$current"
+            fi
+            target="${target:-$(tail -1 "$work/releases")}"
+            out version "$target"
+            pinned="$(resolve "$target")"
+            write "$target" "$pinned"
+            echo "dev/host.lock: School OS ${current:-(none)} -> $target ($channel; ${line%@*} -> $pinned)"
+            out moved yes
+            exit 0
+        fi
+        if [ -z "$target" ]; then
+            echo "$image has no stable release yet: the pin stays at School OS ${current:-(none)} (bin/host-pins.sh follow --channel fast follows the fast ones)"
+            [ -z "$current" ] || grep -qF " Channel: $channel." "$lock_file" || write "$current" "$line"
             out moved no
             exit 0
         fi
-        release_lock "$tag"
-        release_pin "$tag"
-        tested="$(sed -nE 's/^# tested: (no)\b.*/\1/p; s/^# tested: .*\/runs\/([0-9]+).*/run \1/p' "$work/release-pin" | head -1)"
-        cp "$work/host.lock" "$lock_file"
-        write_pin "$(grep -E "$PIN_RE" "$work/release-pin")" "the host of the dev host $tag; tested: ${tested:-no}"
-        echo "dev/host.lock and .github/host-artifact: the dev host ${current:-(none)} -> $tag"
+        out version "$target"
+        if [ -n "$current" ] && [ "$(rank "$current")" -gt "$(rank "$target")" ]; then
+            echo "dev/host.lock pins School OS $current, newer than the newest $channel release ($target): nothing to move"
+            # a changed channel is kept all the same (it moves on with the channel's next release)
+            grep -qF " Channel: $channel." "$lock_file" || write "$current" "$line"
+            out moved no
+            exit 0
+        fi
+        pinned="$(resolve "$target")"
+        if [ "$current" = "$target" ] && [ "$pinned" = "$line" ] && grep -qF " Channel: $channel." "$lock_file"; then
+            echo "dev/host.lock pins School OS $current, the newest $channel release: nothing to move"
+            out moved no
+            exit 0
+        fi
+        write "$target" "$pinned"
+        echo "dev/host.lock: School OS ${current:-(none)} -> $target ($channel; $pinned)"
         out moved yes
         ;;
-    *) sed -n '7,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+    pin)
+        grep -qxF "$want" "$work/releases" || fail "$image has no release $want"
+        pinned="$(resolve "$want")"
+        write "$want" "$pinned"
+        echo "dev/host.lock: School OS $want ($channel; $pinned)"
+        ;;
 esac

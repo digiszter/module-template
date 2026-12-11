@@ -16,7 +16,7 @@ this repository, in `vendor/school-os/module-api/src/` (every class documented i
 | an integration function, an adapter, an outgoing call | [adapters.md](docs/guide/adapters.md) |
 | tests, a failing check | [testing.md](docs/guide/testing.md) |
 | a version, the changelog, a release, the SDK version | [releasing.md](docs/guide/releasing.md) |
-| running it in a host | [dev-host.md](docs/guide/dev-host.md) |
+| running it in a host | [dev-image.md](docs/guide/dev-image.md) |
 
 ## Hard rules
 
@@ -51,7 +51,7 @@ this repository, in `vendor/school-os/module-api/src/` (every class documented i
 2. New behaviour has tests: the registration (route and rights), the handler for each role and for wrong input, the
    service's rules and edges; an adapter its conformance check and every failure.
 3. A user-visible change updates its help chapter (`docs/help/`) and, when the development host is available, is
-   clicked through there as every role, at 390 px and desktop width ([dev-host.md](docs/guide/dev-host.md)).
+   clicked through there as every role, at 390 px and desktop width ([dev-image.md](docs/guide/dev-image.md)).
 4. No version and no changelog entry by hand: the release workflow makes them from the commits
    ([releasing.md](docs/guide/releasing.md)). The commit's subject is the release note: its type is the version
    (`fix:`, `feat:`, `!` for what breaks an installation), its text what an operator needs (a new setting by name).

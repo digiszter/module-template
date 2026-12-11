@@ -56,7 +56,7 @@ The guides (`docs/guide/`, `AGENTS.md`) are not rewritten: they describe the tem
 The host refuses a collision at startup and in the image build: a main module, screen, right, route, job, portal key,
 notification code, kiosk or table that is already the core's or another module's. Pick names nobody else will:
 the module name as the first part of every identifier does that. The development host runs the same check at
-its start: the module in a real host ([dev-host.md](dev-host.md)).
+its start: the module in a real host ([dev-image.md](dev-image.md)).
 
 ## Words on the screen
 

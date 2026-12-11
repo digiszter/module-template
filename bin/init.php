@@ -20,10 +20,10 @@
 //
 // It renames the example's identifiers, removes what the mode leaves out (the `template:module` and
 // `template:adapter` blocks), writes a README, keeps composer.lock valid (its content hash) and removes itself; it
-// writes no version (the release workflow does). With `gh` (an owner's or admin's login) it switches the repository's
-// immutable releases on, pins the host (bin/host-pins.sh init: dev/host.lock and .github/host-artifact), lets Actions
-// open the dev host workflow's pull requests and checks the read-only GitHub App's credentials; what it cannot do, it
-// names with the steps. Then: composer install, ./ci.sh, git commit. Plain PHP: no Composer needed.
+// writes no version (the release workflow does). It keeps the template's pin of School OS (dev/host.lock: a released,
+// public development image by digest, which the School OS workflow moves on). With `gh` (an owner's or admin's login) it
+// switches the repository's immutable releases on and lets Actions open the School OS workflow's pull requests; what it
+// cannot do, it names with the steps. Then: composer install, ./ci.sh, git commit. Plain PHP: no Composer needed.
 declare(strict_types=1);
 
 const TEMPLATE_PACKAGE = 'digiszter/module-template';
@@ -289,9 +289,9 @@ file_put_contents("$root/README.md", <<<MD
     bin/dev up       # a local School OS with a synthetic school and this working copy installed
     ```
 
-    `bin/dev up` needs a login to the host image's registry once ([dev-host.md]($source/docs/guide/dev-host.md)). How a
-    module is built, tested and released: [the module developer's guide]($source/docs/guide/README.md); for an agent:
-    [AGENTS.md]($source/AGENTS.md).
+    `bin/dev up` runs the School OS release pinned in `dev/host.lock`, its public development image: no login
+    ([dev-image.md]($source/docs/guide/dev-image.md)). How a module is built, tested and released: [the module
+    developer's guide]($source/docs/guide/README.md); for an agent: [AGENTS.md]($source/AGENTS.md).
 
     ## Release
 
@@ -330,46 +330,26 @@ if ($why === '') {
         ."workflow warns on every release until they are on.\n");
 }
 
-// 6. the host's pins (bin/host-pins.sh init, with gh's login): dev/host.lock on the newest dev host release, and
-// .github/host-artifact on the newest host artifact a full CI run of School OS tested, so the first host trial runs;
-// without them the template's dev/host.lock stays and no host artifact is pinned: the steps are printed
-[, $said, $why] = $run(['bash', 'bin/host-pins.sh', 'init']);
-if ($why === '') {
-    fwrite(STDOUT, $said);
+// 6. School OS: the template's dev/host.lock stays (a released development image by digest, read anonymously); the
+// School OS workflow (.github/workflows/school-os.yml) moves it to each newer release of its channel
+$lockText = is_file("$root/dev/host.lock") ? (string) file_get_contents("$root/dev/host.lock") : '';
+if (preg_match('/^# School OS (\S+): .* Channel: (stable|fast)\./m', $lockText, $pinned) === 1) {
+    fwrite(STDOUT, "dev/host.lock pins School OS $pinned[1] (channel $pinned[2]); the School OS workflow moves it to each newer\n"
+        ."release. Now: bin/host-pins.sh follow (--channel fast follows the fast releases too).\n");
 } else {
-    fwrite(STDOUT, "The host is NOT pinned ($why). With a gh login that may read the dev host's repository and the School OS host\n"
-        ."repository's Actions artifacts: bin/host-pins.sh init, then commit dev/host.lock and .github/host-artifact. Until then\n"
-        ."the host trial is \"not available\".\n");
+    fwrite(STDOUT, "dev/host.lock names no School OS release: bin/host-pins.sh follow pins the newest one, then commit it.\n");
 }
 
-// 7. the dev host workflow (.github/workflows/dev-host.yml) opens its pull request with the run's own token: Actions
+// 7. the School OS workflow (.github/workflows/school-os.yml) opens its pull request with the run's own token: Actions
 // may create pull requests in the repository (an owner's or admin's login; an organisation's policy may forbid it)
 [, , $why] = $run(['gh', 'api', '-X', 'PUT', "repos/$repository/actions/permissions/workflow", '-f', 'default_workflow_permissions=read',
     '-F', 'can_approve_pull_request_reviews=true']);
 if ($why === '') {
-    fwrite(STDOUT, "GitHub Actions may open pull requests in $repository (the dev host workflow).\n");
+    fwrite(STDOUT, "GitHub Actions may open pull requests in $repository (the School OS workflow).\n");
 } else {
-    fwrite(STDOUT, "GitHub Actions may NOT open pull requests in $repository ($why): the dev host workflow\n"
-        ."cannot follow the dev host. An owner or admin switches it on once: Settings → Actions → General → \"Allow GitHub\n"
-        ."Actions to create and approve pull requests\" (the organisation's Actions policy must allow it too).\n");
-}
-
-// 8. the read-only GitHub App's credentials, which the host trial and the dev host workflow read with: set by whoever
-// holds the App's key, never by this script; what is missing is named
-$missing = [];
-foreach ([['variable', 'SOS_READ_APP_ID'], ['secret', 'SOS_READ_APP_PRIVATE_KEY']] as [$kind, $credential]) {
-    [$status, $list] = $run(['gh', $kind, 'list', '-R', $repository, '--json', 'name', '--jq', '.[].name']);
-    if ($status !== 0 || !in_array($credential, explode("\n", trim($list)), true)) {
-        $missing[] = "the $kind $credential";
-    }
-}
-if ($missing === []) {
-    fwrite(STDOUT, "The read-only GitHub App's credentials are set in $repository.\n");
-} else {
-    fwrite(STDOUT, "Missing in $repository (or not readable with gh's login): ".implode(', ', $missing).". The host trial reads the pinned host\n"
-        ."artifact and the dev host workflow the dev host's releases with the read-only GitHub App: whoever holds its key sets\n"
-        ."them (gh variable set SOS_READ_APP_ID -R $repository; gh secret set SOS_READ_APP_PRIVATE_KEY -R $repository < key.pem),\n"
-        ."and the App is installed on the host repository (Actions: read) and on the dev host's repository (Contents: read).\n");
+    fwrite(STDOUT, "GitHub Actions may NOT open pull requests in $repository ($why): the School OS workflow\n"
+        ."cannot follow School OS's releases. An owner or admin switches it on once: Settings → Actions → General → \"Allow\n"
+        ."GitHub Actions to create and approve pull requests\" (the organisation's Actions policy must allow it too).\n");
 }
 
 fwrite(STDOUT, "$package ($name, $namespace) is ready".($withoutAdapter ? ', without the adapter' : ($adapterOnly ? ', the adapter only' : ''))

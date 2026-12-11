@@ -1,5 +1,6 @@
-# The template's own check: bin/init.php in each mode, each result passing its own ./ci.sh (bin/init-selftest.sh), and
-# bin/release.php's tests.
+# The template's own check: bin/init.php in each mode, each result passing its own ./ci.sh, the default mode's result
+# also starting on the pinned School OS development image, and bin/host-pins.sh on a fake registry
+# (bin/init-selftest.sh); and bin/release.php's tests.
 # bin/init.php removes this workflow from a repository it makes.
 name: template
 
@@ -14,13 +15,15 @@ permissions:
 jobs:
   init:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       matrix:
         mode: [default, without-adapter, adapter-only]
     env:
       # Composer reads the release repositories through GitHub's API with the run's own token, not anonymously
       COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ github.token }}"}}'
+      # the new module on the pinned development image (pulled anonymously): once, in the default mode
+      INIT_SELFTEST_IMAGE: ${{ matrix.mode == 'default' && '1' || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
