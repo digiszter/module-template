@@ -7,9 +7,10 @@
 # last published release's decides whether, the Conventional Commits since (merges too) decide the version. Before anything is published: the zip (the version only in its
 # composer.json) and SHA256SUMS, installed into an empty Composer project from the zip and from the tag of a git
 # repository (as the installations take it), then a draft release with both, read back and compared. Only then is it
-# published, which makes the tag vX.Y.Z on the commit (immutable releases lock the tag and the files). The last published
-# release is verified (its tag, its files against SHA256SUMS and GitHub's digests) by every run, also one with nothing
-# to release: a run that stopped after publishing is completed. A repository made from the template and not yet
+# published, which makes the tag X.Y.Z on the commit, without a v (immutable releases lock the tag and the files; the
+# earlier releases keep their tags vX.Y.Z, which count the same: the last release, a version never made again). The last
+# published release is verified (its tag, its files against SHA256SUMS and GitHub's digests) by every run, also one with
+# nothing to release: a run that stopped after publishing is completed. A repository made from the template and not yet
 # initialized (bin/init.php) releases nothing: its runs end green with a notice.
 # Every stop is recovered by a rerun or the next run: a draft is made again, a published release verified again. A
 # published version is never made again: a commit already released releases nothing, a tag of another commit is passed.
