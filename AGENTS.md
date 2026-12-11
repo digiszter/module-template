@@ -61,4 +61,4 @@ this repository, in `vendor/school-os/module-api/src/` (every class documented i
 
 One English Conventional Commits line per commit (`feat: …`, `fix: …`, `docs: …`), no body. Pull requests target
 `main`; the release workflow releases a merged change of the package by itself. Never force-push `main`, never make,
-move or delete a `v*` tag by hand.
+move or delete a release tag (`X.Y.Z`, earlier `vX.Y.Z`) by hand.
