@@ -21,9 +21,9 @@ The template carries two working examples, both on the released API and test kit
 ## From zero to a release
 
 1. Create a repository from the template (GitHub: „Use this template”), clone it.
-2. `php bin/init.php --name … --package … --namespace … --title …`: the module gets its own name everywhere; with
-   `--without-adapter` it is a business module only, with `--adapter-only` an adapter module only
-   ([naming.md](naming.md)).
+2. `php bin/init.php --name … --package … --namespace … --title … [--license …]`: the module gets its own name
+   everywhere and its own licence beside the template's Apache-2.0 one; with `--without-adapter` it is a business
+   module only, with `--adapter-only` an adapter module only ([naming.md](naming.md)).
 3. `composer install`, `./ci.sh`: the tests, PHPStan at its strictest and the module boundary, the same as the CI.
 4. Build: the registrations in the module class, the handlers, the views, the migrations ([api.md](api.md),
    [ui.md](ui.md), [rights-data-config.md](rights-data-config.md), [adapters.md](adapters.md)).

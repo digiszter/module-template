@@ -16,6 +16,12 @@ else the newest release there). The repository carries `bin/dev` (the launcher t
 pin, `dev/host.lock`: one School OS release and its development image by digest, the same locally and in the host
 trial ([testing.md](testing.md), „The host trial”).
 
+The image is School OS's, licensed under the School OS Development License: free for development, testing,
+integration, CI, demonstration and evaluation, not for an institution's live use; it does not restrict the licence of
+the module's own code. Its full text, with the licence structure it builds on, is public before the first pull:
+[school-os-license](https://github.com/digiszter/integration-contract/tree/main/school-os-license) (each version under
+the tag of the integration contract version that carried it).
+
 ```sh
 bin/dev up
 ```

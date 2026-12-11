@@ -3,7 +3,8 @@
 # tree, then that copy's whole check (./ci.sh), no identifier of the example left outside the guides, and the content
 # test (kept as it is) in the module's tests namespace. A fake gh answers, offline, init's calls: immutable releases and
 # Actions' pull requests: done (default), refused (without-adapter), no gh at all (adapter-only). Every copy keeps the
-# template's pin of School OS (dev/host.lock). Then bin/host-pins.sh on a fake registry (the release order, the channels,
+# template's pin of School OS (dev/host.lock) and the template's Apache-2.0 licence, its NOTICE and attributions, in the
+# package: the template's licence (default), a proprietary one (without-adapter), another SPDX one (adapter-only). Then bin/host-pins.sh on a fake registry (the release order, the channels,
 # a promotion, a digest that does not hold). With INIT_SELFTEST_IMAGE=1 (needs Docker) the default mode's copy also starts
 # on the pinned development image (bin/dev up, bin/dev check) and is removed again.
 # Usage: bin/init-selftest.sh [default|without-adapter|adapter-only] (default: all three)
@@ -41,16 +42,51 @@ for mode in ${1:-default without-adapter adapter-only}; do
     tar --exclude=./vendor --exclude=./.git --exclude=./.dev --exclude=./.phpunit.cache -cf - . | tar -xf - -C "$copy"
     # an apostrophe in the title goes into PHP strings escaped (the default mode); the others take a plain one
     case $mode in
-        default) flag= title="Teacher's trips – 2027" path="$work/gh:$PATH" answer=ok ;;
-        without-adapter) flag="--$mode" title='Kirándulások' path="$work/gh:$PATH" answer=refused ;;
-        *) flag="--$mode" title='Kirándulások' path="$work/no-gh" answer=none ;;
+        default) flag= title="Teacher's trips – 2027" path="$work/gh:$PATH" answer=ok license= ;;
+        without-adapter) flag="--$mode" title='Kirándulások' path="$work/gh:$PATH" answer=refused license=proprietary ;;
+        *) flag="--$mode" title='Kirándulások' path="$work/no-gh" answer=none license=MIT ;;
     esac
     echo "== $mode"
     : > "$work/gh-calls"
     # shellcheck disable=SC2086
     PATH=$path GH_CALLS="$work/gh-calls" GH_ANSWER=$answer "$php" "$copy/bin/init.php" --name school_trips \
-        --package acme/school-trips --namespace 'Acme\SchoolTrips' --title "$title" $flag > "$work/init-out" || { cat "$work/init-out"; exit 1; }
+        --package acme/school-trips --namespace 'Acme\SchoolTrips' --title "$title" $flag ${license:+--license "$license"} \
+        > "$work/init-out" || { cat "$work/init-out"; exit 1; }
     cat "$work/init-out"
+    # the licences: the template's Apache-2.0 text as it is (LICENSE, or LICENSE-APACHE beside the module's own), the
+    # template's NOTICE whole at the end of the module's, composer.json and the README naming them, all in the package
+    if [ -z "$license" ]; then
+        cmp -s LICENSE "$copy/LICENSE" && [ ! -e "$copy/LICENSE-APACHE" ] \
+            && grep -qxF "Licence: Apache-2.0, the template's (LICENSE); NOTICE names the module and keeps the template's notice." "$work/init-out" \
+            || { echo "the template's licence is not the module's LICENSE as it is"; exit 1; }
+        apache=LICENSE want_license=Apache-2.0
+    else
+        cmp -s LICENSE "$copy/LICENSE-APACHE" \
+            || { echo "the template's licence is not in LICENSE-APACHE as it is"; exit 1; }
+        grep -qxF 'acme/school-trips' "$copy/LICENSE" && grep -qF 'Apache License,' "$copy/LICENSE" && grep -qF '(LICENSE-APACHE)' "$copy/LICENSE" \
+            && ! grep -qF 'TERMS AND CONDITIONS' "$copy/LICENSE" \
+            && grep -qF "Licence: the module's own code is $license (LICENSE" "$work/init-out" \
+            && grep -qF "the template stays Apache-2.0 (LICENSE-APACHE, as it is) and NOTICE keeps the template's notice" "$work/init-out" \
+            || { cat "$copy/LICENSE"; echo "LICENSE is not the module's own, pointing to the template's"; exit 1; }
+        case $license in
+            proprietary) grep -qF 'All rights reserved' "$copy/LICENSE" ;;
+            *) grep -qF "licensed under $license" "$copy/LICENSE" ;;
+        esac || { cat "$copy/LICENSE"; echo "LICENSE does not say the module's licence ($license)"; exit 1; }
+        apache=LICENSE-APACHE want_license=$license
+    fi
+    notice_size=$(wc -c < NOTICE)
+    tail -c "$notice_size" "$copy/NOTICE" | cmp -s NOTICE - && head -1 "$copy/NOTICE" | grep -qxF 'acme/school-trips' \
+        && grep -qF "Its own code: $want_license (LICENSE)." "$copy/NOTICE" && grep -qF "Version 2.0 ($apache)" "$copy/NOTICE" \
+        || { cat "$copy/NOTICE"; echo "NOTICE does not keep the template's notice under the module's own"; exit 1; }
+    php -r 'exit(json_decode(file_get_contents($argv[1]), true)["license"] === $argv[2] ? 0 : 1);' "$copy/composer.json" "$want_license" \
+        || { echo "composer.json's licence is not $want_license"; exit 1; }
+    grep -qF "(\`$apache\`), with the attributions in" "$copy/README.md" \
+        && grep -qF '](https://github.com/digiszter/integration-contract/tree/main/school-os-license)' "$copy/README.md" \
+        || { echo "the README does not name the licences and the development licence's text"; exit 1; }
+    (cd "$copy" && git init -q && git add -A && git archive --format=tar "$(git write-tree)" | tar -tf - > "$work/package" && rm -rf .git)
+    for file in LICENSE NOTICE ${license:+LICENSE-APACHE}; do
+        grep -qxF "$file" "$work/package" || { echo "$file is not in the package (.gitattributes)"; exit 1; }
+    done
     # gh's calls: immutable releases, Actions' pull requests
     case $answer in
         none) want='' ;;
@@ -118,8 +154,15 @@ for title in 'Say "hi"' 'Back\\slash' '<b>Bold</b>' '$price' '-dash first'; do
         echo "the title $title was accepted"; exit 1
     fi
 done
-grep -q '"name": "digiszter/module-template"' "$copy/composer.json" && [ -e "$copy/bin/init.php" ] \
-    || { echo "a refused title changed the copy"; exit 1; }
+# so is a licence that is not one SPDX identifier or proprietary
+for license in 'GPL v3' 'MIT OR Apache-2.0' '(MIT)'; do
+    if php "$copy/bin/init.php" --name school_trips --package acme/school-trips --namespace 'Acme\SchoolTrips' \
+        --title 'Kirándulások' --license "$license" 2>/dev/null; then
+        echo "the licence $license was accepted"; exit 1
+    fi
+done
+grep -q '"name": "digiszter/module-template"' "$copy/composer.json" && [ -e "$copy/bin/init.php" ] && cmp -s LICENSE "$copy/LICENSE" \
+    && cmp -s NOTICE "$copy/NOTICE" || { echo "a refused title or licence changed the copy"; exit 1; }
 echo "bin/init.php: every mode passes"
 
 # bin/host-pins.sh on a fake registry (PHP's built-in server; a registry on localhost is read over HTTP): an anonymous

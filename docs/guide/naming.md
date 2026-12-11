@@ -12,7 +12,7 @@ Then, once, before your first own commit:
 ```sh
 php bin/init.php --name school_trips --package acme/school-trips --namespace 'Acme\SchoolTrips' \
     --title 'Kirándulások' [--portal-key kirandulasok] [--repository acme/school-trips] \
-    [--without-adapter | --adapter-only]
+    [--license proprietary] [--without-adapter | --adapter-only]
 composer install
 ./ci.sh
 git add -A && git commit -m "feat: start the school_trips module"
@@ -20,7 +20,8 @@ git add -A && git commit -m "feat: start the school_trips module"
 
 `bin/init.php` is plain PHP (no Composer needed). It renames the example's identifiers in the code, the views, the
 migrations, the help chapters, the tests and the development files; removes what the mode leaves out; writes no
-version (the first release makes 0.1.0); writes a new README; keeps `composer.lock` valid; switches the repository's
+version (the first release makes 0.1.0); writes a new README; sets the module's licence and keeps the template's
+([below](#the-licence)); keeps `composer.lock` valid; switches the repository's
 immutable releases on with `gh` (the `--repository`, by default the package; an owner's or admin's login), or says
 exactly how to switch them on when it cannot ([releasing.md](releasing.md)); and removes itself and the template's
 own self-test. The example's class names (`NotesModule`, `Notes`, `NotesPage`…) stay: rename them as
@@ -33,6 +34,26 @@ your domain needs, PHPStan and the tests show every place.
 | `--adapter-only` | an adapter module: `AdapterModule` registering the adapter and its setting, no screen, no table |
 
 The guides (`docs/guide/`, `AGENTS.md`) are not rewritten: they describe the template's example as it is.
+
+## The licence
+
+The template is Apache-2.0. A module's own code is licensed as its owners choose: `--license` takes `proprietary` or
+an SPDX identifier (`MIT`, `LicenseRef-…`), by default the template's `Apache-2.0`. What the module took over from the
+template stays Apache-2.0 whatever it chooses, and its licence text and notice go with every copy of the module
+(Apache-2.0, section 4). `bin/init.php` does that:
+
+| File | Apache-2.0 (default) | an own licence |
+|---|---|---|
+| `LICENSE` | the template's, as it is | the module's own: its owners and terms (`proprietary`: all rights reserved; another identifier: put its full text in it) |
+| `LICENSE-APACHE` | — | the template's `LICENSE`, as it is |
+| `NOTICE` | the module's notice (its licence, that it was made from the template and changed), then the template's `NOTICE` as it is | the same |
+| `composer.json` `license` | `Apache-2.0` | the `--license` |
+
+The three files are in the package (`.gitattributes` does not leave them out): never remove `LICENSE-APACHE` or the
+template's part of `NOTICE`; add the module's own attributions above it. The README's „Licence” says the same.
+
+The School OS development image (`bin/dev`, [dev-image.md](dev-image.md)) is subject to the School OS Development
+License, which does not restrict the licence of the module's own code.
 
 ## The identifiers
 

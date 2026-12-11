@@ -8,13 +8,14 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The repository is public and generic: it names no institution, host, person or private address, and no planning ids.
- * Addresses are the ones it needs (its own repository, as composer.json's homepage names it, the template's and the
- * module API's repositories, GitHub's API, a standard's, a placeholder, the development host's mock vendor) or the
- * reserved examples only: example.org, example.test and the documentation addresses.
+ * Addresses are the ones it needs (its own repository, as composer.json's homepage names it, the template's, the module
+ * API's and the integration contract's repositories (the last: School OS's licence texts), GitHub's API, a standard's, a
+ * placeholder, the development host's mock vendor) or the reserved examples only: example.org, example.test and the
+ * documentation addresses.
  */
 final class RepositoryContentTest extends TestCase
 {
-    private const ALLOWED_ADDRESSES = 'github\.com/digiszter/(?:module-template|module-api|module-testkit)\b|github\.com/[<$]|mock/|api\.github\.com\b|www\.apache\.org\b'
+    private const ALLOWED_ADDRESSES = 'github\.com/digiszter/(?:module-template|module-api|module-testkit|integration-contract)\b|github\.com/[<$]|mock/|api\.github\.com\b|www\.apache\.org\b'
         .'|www\.w3\.org\b|docs\.renovatebot\.com\b|getcomposer\.org\b|semver\.org\b|keepachangelog\.com\b|www\.conventionalcommits\.org\b'
         .'|[a-z0-9.-]*\bexample\.(?:org|test)\b|192\.0\.2\.\d+\b|\$|<|\{';
 

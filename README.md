@@ -14,12 +14,14 @@ public development image and an automatic release. It carries two working exampl
 ```sh
 gh repo create acme/school-trips --template digiszter/module-template --private --clone
 cd school-trips
-php bin/init.php --name school_trips --package acme/school-trips --namespace 'Acme\SchoolTrips' --title 'Kirándulások'
+php bin/init.php --name school_trips --package acme/school-trips --namespace 'Acme\SchoolTrips' --title 'Kirándulások' \
+    --license proprietary
 composer install
 ./ci.sh
 ```
 
-`bin/init.php` gives the module its own identifiers and README, then removes itself. `--without-adapter` keeps the
+`bin/init.php` gives the module its own identifiers, README and licence (the template's Apache-2.0 code keeps its
+licence and notice), then removes itself. `--without-adapter` keeps the
 business module only, `--adapter-only` the adapter only; `php bin/init.php --help` lists every option.
 
 ## Develop
@@ -60,4 +62,12 @@ subjects, nothing is written by hand ([releasing.md](https://github.com/digiszte
 
 ## Licence
 
-Apache-2.0, see [LICENSE](LICENSE).
+Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). A module made from the template may license its own code as
+its owners choose (`bin/init.php --license proprietary`, or any SPDX identifier); the code it takes over from the
+template stays Apache-2.0 with the template's notice, and `bin/init.php` keeps both in the module
+([naming.md](https://github.com/digiszter/module-template/blob/main/docs/guide/naming.md#the-licence)).
+
+The School OS development image that `bin/dev` runs is subject to the School OS Development License, not to the
+template's licence. Its full text, with the licence structure it builds on, is public:
+[school-os-license](https://github.com/digiszter/integration-contract/tree/main/school-os-license) (each version under
+the tag of the integration contract version that carried it).
