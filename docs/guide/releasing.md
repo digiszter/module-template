@@ -15,7 +15,7 @@ build's own inputs, `.gitattributes` and `bin/release.php`), not file names, ver
 
 | Released | Not released |
 |---|---|
-| the code (`src/`, its views), the migrations (`database/`), the static files (`public/`), the help chapters (`docs/help/`), `LICENSE` | the tests, the guide (`docs/guide/`), `README.md`, `AGENTS.md`, `CHANGELOG.md` |
+| the code (`src/`, its views), the migrations (`database/`), the static files (`public/`), the help chapters (`docs/help/`), `LICENSE`, `LICENSE-APACHE`, `NOTICE` | the tests, the guide (`docs/guide/`), `README.md`, `AGENTS.md`, `CHANGELOG.md` |
 | `composer.json`: the name, the type, `require` (the API's range, PHP), `autoload`, `extra` (the module), the description | `composer.lock` (Renovate's updates too), `require-dev`, `autoload-dev`, `config`, `repositories`, the scripts |
 | how it is built: `.gitattributes` (what goes in, and how), `bin/release.php` (the build) | CI (`.github/`), `ci.sh`, the rest of `bin/`, `dev/`, the PHPStan and PHPUnit configuration, `renovate.json` |
 

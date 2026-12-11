@@ -4,7 +4,7 @@
 //
 //   php bin/init.php --name school_trips --package acme/school-trips --namespace 'Acme\SchoolTrips' \
 //       --title 'Kirándulások' [--portal-key kirandulasok] [--repository acme/school-trips] \
-//       [--without-adapter | --adapter-only]
+//       [--license proprietary] [--without-adapter | --adapter-only]
 //
 // --name        the module's name (its configuration block, its tables' and rights' prefix, its function ids):
 //               lower-case letters, digits and _, 2–40 characters, starting with a letter
@@ -14,13 +14,17 @@
 // --portal-key  the student and parent portal's address of the module (default: the name with - for _)
 // --repository  the GitHub repository (owner/name): composer.json's homepage and support, its immutable releases
 //               (default: the package)
+// --license     the licence of the module's own code: proprietary or an SPDX identifier (default: Apache-2.0, the
+//               template's); the code taken over from the template stays Apache-2.0 with its NOTICE either way
 //
 // The modes: by default the example module with the example adapter; --without-adapter leaves the adapter out (a
 // business module only); --adapter-only keeps only the adapter (an adapter module: no screen, no table).
 //
 // It renames the example's identifiers, removes what the mode leaves out (the `template:module` and
 // `template:adapter` blocks), writes a README, keeps composer.lock valid (its content hash) and removes itself; it
-// writes no version (the release workflow does). It keeps the template's pin of School OS (dev/host.lock: a released,
+// writes no version (the release workflow does). It keeps the template's Apache-2.0 licence and attributions: with an
+// own licence the template's LICENSE becomes LICENSE-APACHE (as it is) and LICENSE the module's own; NOTICE keeps the
+// template's notice under the module's own. It keeps the template's pin of School OS (dev/host.lock: a released,
 // public development image by digest, which the School OS workflow moves on). With `gh` (an owner's or admin's login) it
 // switches the repository's immutable releases on and lets Actions open the School OS workflow's pull requests; what it
 // cannot do, it names with the steps. Then: composer install, ./ci.sh, git commit. Plain PHP: no Composer needed.
@@ -31,14 +35,15 @@ const TEMPLATE_NAMESPACE = 'SchoolOsExample\\Notes';
 const TEMPLATE_NAME = 'example_notes';
 const TEMPLATE_PORTAL_KEY = 'peldamodul';
 const TEMPLATE_TITLE = 'Példamodul';
+const TEMPLATE_LICENSE = 'Apache-2.0';
 // what is never rewritten: the guides describe the template's example as it is; the content test's allow-list names
 // the template's repository (only its namespace line follows the module, below)
-const UNTOUCHED = ['.git', 'vendor', '.dev', 'docs/guide', 'AGENTS.md', 'LICENSE', '.github/workflows/release.yml', 'tests/RepositoryContentTest.php'];
+const UNTOUCHED = ['.git', 'vendor', '.dev', 'docs/guide', 'AGENTS.md', 'LICENSE', 'NOTICE', '.github/workflows/release.yml', 'tests/RepositoryContentTest.php'];
 
 $root = dirname(__DIR__);
-$options = getopt('', ['name:', 'package:', 'namespace:', 'title:', 'portal-key:', 'repository:', 'without-adapter', 'adapter-only', 'help']);
+$options = getopt('', ['name:', 'package:', 'namespace:', 'title:', 'portal-key:', 'repository:', 'license:', 'without-adapter', 'adapter-only', 'help']);
 if (isset($options['help']) || $options === false) {
-    fwrite(STDOUT, implode("\n", array_slice(explode("\n", (string) file_get_contents(__FILE__)), 2, 24))."\n");
+    fwrite(STDOUT, implode("\n", array_slice(explode("\n", (string) file_get_contents(__FILE__)), 2, 28))."\n");
     exit(0);
 }
 $fail = static function (string $message): never {
@@ -57,6 +62,7 @@ $namespace = trim($option('namespace'), '\\');
 $title = $option('title');
 $portalKey = $option('portal-key') !== '' ? $option('portal-key') : str_replace('_', '-', $name);
 $repository = $option('repository') !== '' ? $option('repository') : $package;
+$license = $option('license') !== '' ? $option('license') : TEMPLATE_LICENSE;
 $withoutAdapter = isset($options['without-adapter']);
 $adapterOnly = isset($options['adapter-only']);
 
@@ -84,6 +90,10 @@ if (preg_match('/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/', $portalKey) !== 1 || strlen($p
 }
 if (preg_match('~^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$~', $repository) !== 1) {
     $fail('--repository: owner/name');
+}
+// Composer's own value for a closed licence, or one SPDX identifier (a LicenseRef- of one's own too)
+if (preg_match('/^(proprietary|LicenseRef-[A-Za-z0-9.-]+|[A-Za-z0-9][A-Za-z0-9.+-]{0,63})$/', $license) !== 1) {
+    $fail('--license: proprietary or one SPDX identifier (Apache-2.0, MIT, LicenseRef-…)');
 }
 if ($withoutAdapter && $adapterOnly) {
     $fail('--without-adapter and --adapter-only exclude each other');
@@ -251,6 +261,7 @@ if (is_file($contentTest)) {
 
 // 4. the package: composer.json (no version: a release's version is its tag), the lock's content hash, the README
 $composer['name'] = $package;
+$composer['license'] = $license;
 $composer['description'] = $adapterOnly ? "$title: a School OS adapter module." : "$title: a School OS module.";
 $composer['homepage'] = "https://github.com/$repository";
 $composer['support'] = ['issues' => "https://github.com/$repository/issues", 'source' => "https://github.com/$repository"];
@@ -273,7 +284,46 @@ if ($lock instanceof stdClass) {
     file_put_contents("$root/composer.lock", json_encode($lock, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n");
 }
 
+// 5. the licences: the module's own code is under --license; what it took over from the template stays Apache-2.0 with
+// the template's notice (Apache-2.0, section 4): its text and the NOTICE go with every copy (both are in the package)
+$year = date('Y');
+$templateNotice = (string) file_get_contents("$root/NOTICE");
+$ownLicense = $license !== TEMPLATE_LICENSE;
+$apacheFile = $ownLicense ? 'LICENSE-APACHE' : 'LICENSE';
+if ($ownLicense) {
+    rename("$root/LICENSE", "$root/$apacheFile");
+    $terms = $license === 'proprietary'
+        ? "All rights reserved: its own code may be used, copied, changed and distributed only as its owners allow."
+        : "Its own code is licensed under $license (an SPDX identifier); put that licence's full text below.";
+    file_put_contents("$root/LICENSE", <<<TXT
+        $package
+        Copyright $year the owners of $repository
+
+        $terms
+
+        It was created from the School OS module template: the code taken over from it stays under the Apache License,
+        Version 2.0 ($apacheFile), with the attributions in NOTICE; both go with every copy.
+
+        TXT);
+}
+file_put_contents("$root/NOTICE", <<<TXT
+    $package
+    Copyright $year the owners of $repository
+
+    Its own code: $license (LICENSE). It was created from the School OS module template: bin/init.php changed the
+    template's files (the module's identifiers, the parts its mode leaves out) and the module changes them further. The
+    code taken over from the template stays under the Apache License, Version 2.0 ($apacheFile), with the template's
+    notice:
+
+    $templateNotice
+    TXT);
+
 $kind = $adapterOnly ? 'adapter module' : 'module';
+$licenceLine = match (true) {
+    !$ownLicense => 'Apache-2.0 (`LICENSE`).',
+    $license === 'proprietary' => 'Proprietary, all rights reserved by its owners (`LICENSE`).',
+    default => "Its own code: $license (`LICENSE`).",
+};
 // the README, the guides and AGENTS.md stay in the repository, out of the package (.gitattributes): absolute links
 $source = "https://github.com/$repository/blob/main";
 file_put_contents("$root/README.md", <<<MD
@@ -298,6 +348,18 @@ file_put_contents("$root/README.md", <<<MD
     A merge to `main` that changes the package releases it: the version and the notes come from the Conventional Commits
     subjects, nothing is written by hand ([releasing.md]($source/docs/guide/releasing.md)).
 
+    ## Licence
+
+    $licenceLine
+    It was created from the [School OS module template](https://github.com/digiszter/module-template): the code taken
+    over from it stays under the Apache License, Version 2.0 (`$apacheFile`), with the attributions in `NOTICE`; both go
+    with every copy of the package.
+
+    `bin/dev` runs School OS's development image, which is subject to the School OS Development License, not to this
+    package's licence. Its full text, with the licence structure it builds on, is public:
+    [school-os-license](https://github.com/digiszter/integration-contract/tree/main/school-os-license) (each version under
+    the tag of the integration contract version that carried it).
+
     MD);
 
 // a command's exit status, its output and why it failed ([status, stdout, why]: the last line of its error output, gh's
@@ -318,7 +380,7 @@ $run = static function (array $command): array {
     return [$status, $out, $status === 0 ? '' : ($command[0] !== 'gh' || str_starts_with($why, 'gh: ') ? $why : "gh: $why")];
 };
 
-// 5. immutable releases on the repository (a published release's tag and files never change): gh's login must be an
+// 6. immutable releases on the repository (a published release's tag and files never change): gh's login must be an
 // owner's or admin's; without it the steps are printed, nothing fails
 [, , $why] = $run(['gh', 'api', '-X', 'PUT', "repos/$repository/immutable-releases"]);
 if ($why === '') {
@@ -330,7 +392,7 @@ if ($why === '') {
         ."workflow warns on every release until they are on.\n");
 }
 
-// 6. School OS: the template's dev/host.lock stays (a released development image by digest, read anonymously); the
+// 7. School OS: the template's dev/host.lock stays (a released development image by digest, read anonymously); the
 // School OS workflow (.github/workflows/school-os.yml) moves it to each newer release of its channel
 $lockText = is_file("$root/dev/host.lock") ? (string) file_get_contents("$root/dev/host.lock") : '';
 if (preg_match('/^# School OS (\S+): .* Channel: (stable|fast)\./m', $lockText, $pinned) === 1) {
@@ -340,7 +402,7 @@ if (preg_match('/^# School OS (\S+): .* Channel: (stable|fast)\./m', $lockText, 
     fwrite(STDOUT, "dev/host.lock names no School OS release: bin/host-pins.sh follow pins the newest one, then commit it.\n");
 }
 
-// 7. the School OS workflow (.github/workflows/school-os.yml) opens its pull request with the run's own token: Actions
+// 8. the School OS workflow (.github/workflows/school-os.yml) opens its pull request with the run's own token: Actions
 // may create pull requests in the repository (an owner's or admin's login; an organisation's policy may forbid it)
 [, , $why] = $run(['gh', 'api', '-X', 'PUT', "repos/$repository/actions/permissions/workflow", '-f', 'default_workflow_permissions=read',
     '-F', 'can_approve_pull_request_reviews=true']);
@@ -352,5 +414,12 @@ if ($why === '') {
         ."GitHub Actions to create and approve pull requests\" (the organisation's Actions policy must allow it too).\n");
 }
 
+fwrite(STDOUT, match (true) {
+    !$ownLicense => "Licence: Apache-2.0, the template's (LICENSE); NOTICE names the module and keeps the template's notice.\n",
+    $license === 'proprietary' => "Licence: the module's own code is proprietary (LICENSE: fill in its owners); the code taken over from\n"
+        ."the template stays Apache-2.0 (LICENSE-APACHE, as it is) and NOTICE keeps the template's notice: both go with every copy.\n",
+    default => "Licence: the module's own code is $license (LICENSE: put the licence's full text in it); the code taken over from\n"
+        ."the template stays Apache-2.0 (LICENSE-APACHE, as it is) and NOTICE keeps the template's notice: both go with every copy.\n",
+});
 fwrite(STDOUT, "$package ($name, $namespace) is ready".($withoutAdapter ? ', without the adapter' : ($adapterOnly ? ', the adapter only' : ''))
     .". Next: composer install, ./ci.sh, then commit.\n");

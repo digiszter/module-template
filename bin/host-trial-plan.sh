@@ -23,7 +23,7 @@
 # to). Needs git (a full clone), jq, curl, docker, sha256sum. Exit code: 0 done, 1 a failed trial or a failure, 2 usage.
 set -euo pipefail
 
-IGNORE='^(README\.md|CHANGELOG\.md|LICENSE|NOTICE|AGENTS\.md|CONTRIBUTING\.md|\.gitignore|renovate\.json|docs/.*|\.github/workflows/(ci|release|template|school-os)\.yml)$'
+IGNORE='^(README\.md|CHANGELOG\.md|LICENSE|NOTICE|LICENSE-APACHE|AGENTS\.md|CONTRIBUTING\.md|\.gitignore|renovate\.json|docs/.*|\.github/workflows/(ci|release|template|school-os)\.yml)$'
 api="${GITHUB_API_URL:-https://api.github.com}"
 gh_api() { curl -fsS -H 'Accept: application/vnd.github+json' -H "Authorization: Bearer $GH_TOKEN" "$@"; }
 out() { printf '%s=%s\n' "$1" "$2" >> "${GITHUB_OUTPUT:-/dev/stdout}"; }
