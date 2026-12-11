@@ -6,7 +6,8 @@
 #   bin/host-pins.sh follow [--channel stable|fast]
 #       the newest release of the channel, when it is newer than the pinned one (.github/workflows/school-os.yml); the
 #       channel is kept in the lock (default stable: the releases X.Y.Z; fast: also X.Y.Z-fast.N). Until a stable
-#       release exists, a stable pin stays where it is
+#       release exists, a stable pin stays where it is. With SCHOOL_OS_DEV_IMAGE (the image moved) the pin always moves
+#       to the new place: the channel's newest release there, else the pinned version, else the newest release there
 #   bin/host-pins.sh pin VERSION [--channel stable|fast]
 #       one release by its version (e.g. back to an older one; the next follow moves it on again)
 #
@@ -23,7 +24,7 @@ lock_file="$root/dev/host.lock"
 work="$(mktemp -d "${TMPDIR:-/tmp}/host-pins.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 fail() { echo "bin/host-pins.sh: $*" >&2; exit 1; }
-usage() { sed -n '6,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '6,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 out() { [ -z "${GITHUB_OUTPUT:-}" ] || printf '%s=%s\n' "$1" "$2" >> "$GITHUB_OUTPUT"; }
 VERSION_RE='^[0-9]+\.[0-9]+\.[0-9]+(-fast\.[0-9]+)?$'
 IMAGE_RE='^[a-z0-9.:-]+(/[a-z0-9._-]+)+$'
@@ -110,6 +111,21 @@ case "$command" in
             target="$(grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' "$work/releases" | tail -1 || :)"
         else
             target="$(tail -1 "$work/releases")"
+        fi
+        # a new place of the image (SCHOOL_OS_DEV_IMAGE): the pin always moves there, to the channel's newest release,
+        # or the pinned version when it is newer or the channel has none yet, or else the newest release there
+        if [ -n "$line" ] && [ "${line%@*}" != "$image" ]; then
+            if [ -n "$current" ] && grep -qxF "$current" "$work/releases" \
+                && { [ -z "$target" ] || [ "$(rank "$current")" -gt "$(rank "$target")" ]; }; then
+                target="$current"
+            fi
+            target="${target:-$(tail -1 "$work/releases")}"
+            out version "$target"
+            pinned="$(resolve "$target")"
+            write "$target" "$pinned"
+            echo "dev/host.lock: School OS ${current:-(none)} -> $target ($channel; ${line%@*} -> $pinned)"
+            out moved yes
+            exit 0
         fi
         if [ -z "$target" ]; then
             echo "$image has no stable release yet: the pin stays at School OS ${current:-(none)} (bin/host-pins.sh follow --channel fast follows the fast ones)"

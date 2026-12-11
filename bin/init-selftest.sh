@@ -131,24 +131,26 @@ cat > "$work/registry/router.php" <<'PHP'
 $url = parse_url($_SERVER['REQUEST_URI']);
 parse_str($url['query'] ?? '', $query);
 if ($url['path'] === '/token') {
-    echo json_encode(['token' => $query['scope'] === 'repository:example/school-os-dev:pull' ? 'anonymous' : 'other']);
+    echo json_encode(['token' => preg_match('~^repository:(example|next)/school-os-dev:pull$~', $query['scope']) === 1 ? 'anonymous' : 'other']);
     return true;
 }
 if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== 'Bearer anonymous') {
     header('WWW-Authenticate: Bearer realm="http://'.$_SERVER['HTTP_HOST'].'/token",service="fake",scope="repository:example/school-os-dev:pull"', true, 401);
     return true;
 }
-$tags = json_decode((string) file_get_contents(__DIR__.'/tags.json'), true);
-if ($url['path'] === '/v2/example/school-os-dev/tags/list') {
+// two places of the image: example/ (its tags.json) and next/ (next.json), where it moves
+$owner = preg_match('~^/v2/(example|next)/school-os-dev/~', $url['path'], $o) === 1 ? $o[1] : '';
+$tags = json_decode((string) @file_get_contents(__DIR__.($owner === 'next' ? '/next.json' : '/tags.json')), true) ?: [];
+if ($url['path'] === "/v2/$owner/school-os-dev/tags/list") {
     $from = isset($query['last']) ? array_search($query['last'], $tags, true) + 1 : 0;
     $page = array_slice($tags, $from, 2);
     if ($from + 2 < count($tags)) {
-        header('Link: </v2/example/school-os-dev/tags/list?last='.end($page).'&n=2>; rel="next"');
+        header("Link: </v2/$owner/school-os-dev/tags/list?last=".end($page).'&n=2>; rel="next"');
     }
-    echo json_encode(['name' => 'example/school-os-dev', 'tags' => $page]);
+    echo json_encode(['name' => "$owner/school-os-dev", 'tags' => $page]);
     return true;
 }
-if (preg_match('~^/v2/example/school-os-dev/manifests/(.+)$~', $url['path'], $m) === 1 && in_array($m[1], $tags, true)) {
+if (preg_match("~^/v2/$owner/school-os-dev/manifests/(.+)$~", $url['path'], $m) === 1 && in_array($m[1], $tags, true)) {
     $body = json_encode(['schemaVersion' => 2, 'release' => $m[1]]);
     header('Content-Type: application/vnd.oci.image.index.v1+json');
     header('Docker-Content-Digest: sha256:'.hash('sha256', $m[1] === '6.6.6' ? 'another' : $body));
@@ -224,11 +226,36 @@ moved yes && said 'School OS 0.1.0-fast.1 -> 0.1.0' && expect 0.1.0 stable
 printf '# The pinned School OS development image (bin/dev pin <ref>).\n%s@sha256:%s\n' "$image" "$(digest 0.1.0-fast.1)" > "$lock"
 pins follow || die 'follow from a pin without a version failed'
 moved yes && expect 0.1.0 stable
+# the image moved (SCHOOL_OS_DEV_IMAGE): the pin always moves there, also when the new place has no stable release yet
+next="localhost:$port/next/school-os-dev"
+printf '["0.1.0-fast.1"]' > "$work/registry/next.json"
+pins pin 0.1.0-fast.1 --channel stable || die 'pin 0.1.0-fast.1 again failed'
+export SCHOOL_OS_DEV_IMAGE="$next"
+pins follow || die 'follow to the new place failed'
+unset SCHOOL_OS_DEV_IMAGE
+moved yes && [ "$(tail -1 "$lock")" = "$next@sha256:$(digest 0.1.0-fast.1)" ] && grep -qxF '# School OS 0.1.0-fast.1: its development image, by digest. Channel: stable.' "$lock" \
+    || die 'the pin did not move to the new place (no stable release there)'
+pins follow || die 'follow at the new place failed'
+moved no && [ "$(tail -1 "$lock")" = "$next@sha256:$(digest 0.1.0-fast.1)" ] || die 'the pin left the new place'
+# moved where the channel has a newer release: that one; back where the pinned version is newer: the pinned one
+printf '["0.1.0-fast.1", "0.1.0", "0.2.0-fast.1"]' > "$work/registry/next.json"
+pins pin 0.1.0-fast.1 --channel stable || die 'pin 0.1.0-fast.1 at the new place failed'
+export SCHOOL_OS_DEV_IMAGE="$image"
+pins follow || die 'follow back to the first place failed'
+unset SCHOOL_OS_DEV_IMAGE
+moved yes && expect 0.1.0 stable
+export SCHOOL_OS_DEV_IMAGE="$next"
+pins follow --channel fast || die 'follow --channel fast to the new place failed'
+moved yes && [ "$(tail -1 "$lock")" = "$next@sha256:$(digest 0.2.0-fast.1)" ] || die 'the pin is not the new place'\''s newest fast release'
+export SCHOOL_OS_DEV_IMAGE="$image"
+pins follow || die 'follow back with a newer pinned version failed'
+unset SCHOOL_OS_DEV_IMAGE
+moved yes && said 'School OS 0.2.0-fast.1 -> 0.1.0' && expect 0.1.0 fast
 # no registry: a failure, the pin unchanged
 export SCHOOL_OS_DEV_IMAGE=localhost:1/example/school-os-dev
 pins follow && die 'follow without a registry passed'
 unset SCHOOL_OS_DEV_IMAGE
-expect 0.1.0 stable
+expect 0.1.0 fast
 pins bogus && die 'a bad command passed'
 [ $rc = 2 ] || die "a bad command's exit code is $rc, not 2"
 echo "bin/host-pins.sh: the releases, the channels and the digests hold"
