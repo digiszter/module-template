@@ -4,7 +4,7 @@
 # passed trial: that run is named; a skip is no pass) and not available (no host to run on: the reason and the fix are
 # named).
 #
-#   bin/host-trial-plan.sh plan      writes state, source, reason, host to $GITHUB_OUTPUT (and says them)
+#   bin/host-trial-plan.sh plan      writes state, reason, host to $GITHUB_OUTPUT (and says them)
 #   bin/host-trial-plan.sh result STATE TRIAL_RESULT REASON HOST
 #                                    the final result: a check run "Host trial: <result>" on the commit (conclusion
 #                                    success, failure, skipped or neutral, also as conclusion= in $GITHUB_OUTPUT) and the
@@ -12,20 +12,18 @@
 #
 # What the trial checks: every file of the repository but the documentation and the other workflows (IGNORE below). A
 # pull request or push runs it when such a file changed, and not when a passed trial of this workflow already ran on the
-# same content of these files (its commit's tree, through the API: the same component on the same pinned host).
-# The host, in this order: the dev host image of dev/host.lock (the released, digest-pinned dev host: it does not
-# expire), when the repository has an image trial (IMAGE_TRIAL=1) and the run's token may pull it; else the host
-# artifact of .github/host-artifact, read with the read-only GitHub App (HAVE_APP=1) and found by the step before
-# (ARTIFACT_FOUND=yes; no: it expired or was never made); else not available. Both pins are written by bin/host-pins.sh:
-# at bin/init.php, then with each dev host release (.github/workflows/dev-host.yml).
+# same content of these files (its commit's tree, through the API: the same component on the same pinned School OS).
+# The host: the School OS release of dev/host.lock, its public development image (pulled anonymously). Not available
+# when nothing is pinned, the image cannot be pulled, or the image's module API is not the one composer.json requires
+# (no compatible School OS release yet: the image's own check names both versions). The pin moves with School OS's
+# releases (bin/host-pins.sh follow, .github/workflows/school-os.yml).
 #
 # Environment: GITHUB_* of the run, GH_TOKEN (the run's token: actions: read and checks: read for `plan`, checks: write
 # for `result`), BASE (the pull request's base or the push's previous commit), HEAD_SHA (the commit the result belongs
-# to), IMAGE_TRIAL, HAVE_APP, ARTIFACT_FOUND.
-# Needs git (a full clone), jq, curl, docker, sha256sum. Exit code: 0 done, 1 a failed trial or a failure, 2 usage.
+# to). Needs git (a full clone), jq, curl, docker, sha256sum. Exit code: 0 done, 1 a failed trial or a failure, 2 usage.
 set -euo pipefail
 
-IGNORE='^(README\.md|CHANGELOG\.md|LICENSE|NOTICE|AGENTS\.md|CONTRIBUTING\.md|\.gitignore|renovate\.json|docs/.*|\.github/workflows/(ci|release|template|dev-host)\.yml)$'
+IGNORE='^(README\.md|CHANGELOG\.md|LICENSE|NOTICE|AGENTS\.md|CONTRIBUTING\.md|\.gitignore|renovate\.json|docs/.*|\.github/workflows/(ci|release|template|school-os)\.yml)$'
 api="${GITHUB_API_URL:-https://api.github.com}"
 gh_api() { curl -fsS -H 'Accept: application/vnd.github+json' -H "Authorization: Bearer $GH_TOKEN" "$@"; }
 out() { printf '%s=%s\n' "$1" "$2" >> "${GITHUB_OUTPUT:-/dev/stdout}"; }
@@ -66,38 +64,31 @@ plan() {
         fi
     done <<< "$runs"
 
-    local lock='' ref='' pin=''
-    lock="$(grep -svE '^\s*(#|$)' dev/host.lock || :)"
-    pin="$(grep -svE '^\s*(#|$)' .github/host-artifact || :)"
-    if [ "${IMAGE_TRIAL:-0}" = 1 ] && [ -n "$lock" ]; then
-        ref="$lock"
-        echo "$GH_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR:-x}" --password-stdin > /dev/null 2>&1 || :
-        if docker manifest inspect "$ref" > /dev/null 2>&1; then
-            out state run
-            out source image
-            out host "the dev host image $ref (dev/host.lock)"
-            return
-        fi
-        echo "::warning::The dev host image of dev/host.lock cannot be pulled with this run's token: grant this repository read access on the dev-host package (Package settings, Manage Actions access)."
-    fi
-    if [ -n "$pin" ] && [ "${HAVE_APP:-0}" = 1 ] && [ "${ARTIFACT_FOUND:-}" = yes ]; then
-        [[ "$pin" =~ ^[0-9a-f]{64}\ \ school-os-host-([0-9a-f]{40})\.tar\.gz$ ]] \
-            || { echo '.github/host-artifact: one line "<sha256>  school-os-host-<commit>.tar.gz"' >&2; exit 1; }
-        out state run
-        out source artifact
-        out host "the host artifact school-os-host-${BASH_REMATCH[1]} ($(sed -nE 's/^# host: (.*)/\1/p' .github/host-artifact | head -1 || :))"
+    local image version check rc=0
+    image="$(grep -svE '^\s*(#|$)' dev/host.lock | head -1 || :)"
+    version="$(sed -nE 's/^# School OS ([^:]+): .*/\1/p' dev/host.lock 2> /dev/null | head -1 || :)"
+    if [ -z "$image" ]; then
+        out state unavailable
+        out reason "no School OS release is pinned (dev/host.lock: bin/host-pins.sh follow writes it)"
         return
     fi
-    out state unavailable
-    if [ "${IMAGE_TRIAL:-0}" = 1 ] && [ -n "$lock" ]; then
-        out reason "the dev host image of dev/host.lock cannot be pulled with this run's token (grant this repository read access on the dev-host package)"
-    elif [ -z "$pin" ]; then
-        out reason "no host is pinned (.github/host-artifact: bin/host-pins.sh init writes it)"
-    elif [ "${HAVE_APP:-0}" = 1 ]; then
-        out reason "the pinned host artifact is not there (a host artifact is kept for 90 days, or it was never made): the next dev host release moves the pin (.github/workflows/dev-host.yml), bin/host-pins.sh init moves it to the newest tested host now; or grant this repository read access on the dev-host package"
-    else
-        out reason "no credentials of the read-only GitHub App (variable SOS_READ_APP_ID, secret SOS_READ_APP_PRIVATE_KEY) to read the pinned host artifact"
+    if ! docker pull -q "$image" > /dev/null; then
+        out state unavailable
+        out reason "the development image of dev/host.lock cannot be pulled anonymously ($image): bin/host-pins.sh follow pins a released one"
+        return
     fi
+    # the module API: an image without the one composer.json requires is no compatible host (yet), not a failed trial
+    check="$(mktemp)"
+    docker run --rm -v "$PWD:/workspace:ro" --entrypoint php "$image" /usr/share/dev-host/check.php > "$check" || rc=$?
+    cat "$check"
+    if [ "$rc" = 1 ]; then
+        out state unavailable
+        out reason "no compatible School OS release is pinned: $(grep -F 'NOT compatible' "$check" | head -1). The trial runs again with a School OS release that has it (bin/host-pins.sh follow, or the module's requirement)"
+        return
+    fi
+    [ "$rc" = 0 ] || { echo "the image's compatibility check did not run (exit $rc)" >&2; exit 1; }
+    out state run
+    out host "School OS ${version:-(no version named)}, its development image $image (dev/host.lock)"
 }
 
 result() {

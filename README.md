@@ -1,8 +1,8 @@
 # School OS module template
 
 A GitHub template for a [School OS](https://github.com/digiszter/module-api) module: a Composer package of the type
-`school-os-module`, built only on the module API and tested with its test kit, with CI, a development host and an
-automatic release. It carries two working examples:
+`school-os-module`, built only on the module API and tested with its test kit, with CI, a local School OS from its
+public development image and an automatic release. It carries two working examples:
 
 - **a business module** („Példamodul → Jegyzetek”): screens, a write form, rights, a role, permission bundles, own
   tables and migrations, portal tiles, a notification, settings, a retention job, help chapters and an integration
@@ -27,7 +27,8 @@ business module only, `--adapter-only` the adapter only; `php bin/init.php --hel
 | Command | What it does |
 |---|---|
 | `./ci.sh` | the whole check, the same as CI: tests, PHPStan (level max), the module boundary, `php -l` of `dev/` |
-| `bin/dev up` | a local School OS with a synthetic school and this working copy installed ([dev-host.md](https://github.com/digiszter/module-template/blob/main/docs/guide/dev-host.md)) |
+| `bin/dev up` | a local School OS with a synthetic school and this working copy installed: the release `dev/host.lock` pins, its public development image, no login ([dev-image.md](https://github.com/digiszter/module-template/blob/main/docs/guide/dev-image.md)) |
+| `bin/host-pins.sh follow` | the pin on the newest School OS release of its channel (stable; `--channel fast` for the fast ones) |
 
 How a module is built, tested and released: [the module developer's guide](https://github.com/digiszter/module-template/blob/main/docs/guide/README.md);
 for an agent: [AGENTS.md](https://github.com/digiszter/module-template/blob/main/AGENTS.md).
@@ -47,9 +48,9 @@ subjects, nothing is written by hand ([releasing.md](https://github.com/digiszte
 | `docs/help/` | the users' help chapters |
 | `docs/guide/` | the module developer's guide |
 | `tests/` | the tests (`tests/Support/`: the mock vendor) |
-| `dev/` | the development host's files: image pin, settings overlay, synthetic secrets, sample data, mock vendor |
-| `bin/` | `dev` (development host), `init.php` (template setup), `release.php` (release build), `host-pins.sh` (the host's pins), `host-trial-plan.sh`, `host-trial.sh`, `fetch-host.sh`, `host-integration.sh` (host trial), `push-notes.php` (a sample HTTPS sender) |
-| `.github/workflows/` | CI, the host trial, the dev host's pins (`dev-host.yml`) and the release |
+| `dev/` | the local School OS's files: the release pin (`host.lock`), settings overlay, synthetic secrets, sample data, mock vendor |
+| `bin/` | `dev` (the local School OS), `init.php` (template setup), `release.php` (release build), `host-pins.sh` (the release pin), `host-trial-plan.sh` (host trial), `push-notes.php` (a sample HTTPS sender) |
+| `.github/workflows/` | CI, the host trial, the release pin's follower (`school-os.yml`) and the release |
 
 ## Compatibility
 
