@@ -5,17 +5,32 @@
 # the released module API and test kit, without a host).
 #
 # Impact-based, with one of four results (bin/host-trial-plan.sh; the check run "Host trial result"): passed, failed,
-# skipped (only the documentation or another workflow changed, or a trial of the same content on the same pinned
-# release passed before: that run is named; a skip is no pass) or not available (no host to run on, e.g. no School OS
-# release with the module API the module requires yet: the reason and its fix are named). It runs on the module's own
-# changes and on a new School OS release (school-os.yml calls it on the pull request that moves the pin, and merges it
-# only when it passed). Never a gate of a merge or a release, and a newer School OS never turns it red.
+# skipped (a trial of the same content on the same pinned release passed before: that run is named; a skip is no pass)
+# or not available (no host to run on, e.g. no School OS release with the module API the module requires yet: the reason
+# and its fix are named). It runs on the module's pull requests (not again after the merge, and not at all when only the
+# documentation or another workflow changed) and on a new School OS release (school-os.yml calls it on the pull request
+# that moves the pin, and merges it only when it passed). Never a gate of a merge or a release, and a newer School OS
+# never turns it red. One job: GitHub bills a private repository every job by the started minute.
 name: Host trial
 
 on:
-  push:
-    branches: [main]
   pull_request:
+    # what the trial does not check (IGNORE in bin/host-trial-plan.sh); a filter is safe here: no merge waits for it
+    paths-ignore:
+      - README.md
+      - CHANGELOG.md
+      - LICENSE
+      - NOTICE
+      - LICENSE-APACHE
+      - AGENTS.md
+      - CONTRIBUTING.md
+      - .gitignore
+      - renovate.json
+      - docs/**
+      - .github/workflows/ci.yml
+      - .github/workflows/release.yml
+      - .github/workflows/template.yml
+      - .github/workflows/school-os.yml
   # school-os.yml: the trial of the commit that moves the pin (its pull request's head), its conclusion back
   workflow_call:
     inputs:
@@ -26,68 +41,23 @@ on:
     outputs:
       conclusion:
         description: the result check run's conclusion (success only when the trial passed)
-        value: ${{ jobs.result.outputs.conclusion }}
+        value: ${{ jobs.trial.outputs.conclusion }}
 
 permissions:
   contents: read
 
+# a newer push to a pull request stops the run of the older one
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  # whether the trial runs, on which host, or why not (bin/host-trial-plan.sh): run, skipped or not available
-  plan:
+  trial:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read
-      checks: read
-    outputs:
-      state: ${{ steps.plan.outputs.state }}
-      reason: ${{ steps.plan.outputs.reason }}
-      host: ${{ steps.plan.outputs.host }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-          fetch-depth: 0
-          persist-credentials: false
-      # the pinned image comes down here: its module API against the module's requirement decides "not available"
-      - id: plan
-        timeout-minutes: 8
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: bin/host-trial-plan.sh plan
-
-  host:
-    needs: plan
-    if: needs.plan.outputs.state == 'run'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-          persist-credentials: false
-      # the pinned release's development image, this checkout attached: the database, the sample school, the module
-      - name: School OS, with this module attached
-        timeout-minutes: 15
-        run: bin/dev up
-      - name: Host trial
-        timeout-minutes: 15
-        run: |
-          bin/dev check
-          if ls tests/host/*Test.php > /dev/null 2>&1; then bin/dev test-host; else echo 'no host tests (tests/host/*Test.php): attached, switched on and compatible'; fi
-
-  # the result, one of four: a check run "Host trial result" on the commit (passed, failed, skipped, not available)
-  result:
-    needs: [plan, host]
-    if: always()
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
       checks: write
     outputs:
       conclusion: ${{ steps.result.outputs.conclusion }}
@@ -95,16 +65,42 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
-          sparse-checkout: bin/host-trial-plan.sh
-          sparse-checkout-cone-mode: false
+          fetch-depth: 0
           persist-credentials: false
-      - id: result
+      # whether the trial runs, on which host, or why not: run, skipped or not available (the pinned image comes down
+      # here: its module API against the module's requirement decides "not available")
+      - name: The plan
+        id: plan
+        timeout-minutes: 8
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: bin/host-trial-plan.sh plan
+      # the pinned release's development image, this checkout attached: the database, the sample school, the module
+      - name: School OS, with this module attached
+        id: up
+        if: steps.plan.outputs.state == 'run'
+        timeout-minutes: 15
+        run: bin/dev up
+      - name: Host trial
+        id: trial
+        if: steps.plan.outputs.state == 'run'
+        timeout-minutes: 15
+        run: |
+          bin/dev check
+          if ls tests/host/*Test.php > /dev/null 2>&1; then bin/dev test-host; else echo 'no host tests (tests/host/*Test.php): attached, switched on and compatible'; fi
+      # the result, one of four: a check run "Host trial result" on the commit (passed, failed, skipped, not available);
+      # also after a failed step, not for a run that a newer push stopped
+      - name: The result
+        id: result
+        if: ${{ !cancelled() }}
         timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ inputs.ref || github.event.pull_request.head.sha || github.sha }}
-          STATE: ${{ needs.plan.outputs.state }}
-          TRIAL: ${{ needs.host.result }}
-          REASON: ${{ needs.plan.outputs.reason }}
-          HOST: ${{ needs.plan.outputs.host }}
+          STATE: ${{ steps.plan.outputs.state }}
+          # the trial's step is skipped when the host did not start: that is a failed trial
+          TRIAL: ${{ steps.up.outcome == 'failure' && 'failure' || steps.trial.outcome }}
+          REASON: ${{ steps.plan.outputs.reason }}
+          HOST: ${{ steps.plan.outputs.host }}
         run: bin/host-trial-plan.sh result "$STATE" "$TRIAL" "$REASON" "$HOST"

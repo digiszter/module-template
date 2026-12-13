@@ -57,8 +57,8 @@ vendor/bin/module-boundary             # only the API, Psr\, PHP and the module'
 
 ## The host trial
 
-Apart from `./ci.sh`, the workflow `host-trial.yml` attaches the module to a real School OS on every pull request and
-push that changes something it checks (not the documentation or the other workflows), switches it on and runs its host
+Apart from `./ci.sh`, the workflow `host-trial.yml` attaches the module to a real School OS on every pull request
+that changes something it checks (not the documentation or the other workflows), switches it on and runs its host
 tests (`tests/host/*Test.php`, when it has some): `bin/dev up`, `bin/dev check` and `bin/dev test-host`, on the release
 `dev/host.lock` pins, as locally ([dev-image.md](dev-image.md)). Its result is the check run „Host trial result”:
 passed, failed, skipped (the same content passed before on the same pinned release: that run is named) or not available
@@ -68,7 +68,7 @@ trial. It is no gate of a merge or a release. The image is public and pulled ano
 secret and no access to School OS's source. A module with a built-in copy in the host takes it out first with its own
 `bin/host-prepare.sh`.
 
-**The pin follows School OS's releases**, nothing else: the workflow `school-os.yml` (weekdays, or by hand) runs
+**The pin follows School OS's releases**, nothing else: the workflow `school-os.yml` (every Monday, or by hand) runs
 `bin/host-pins.sh follow`. When the registry has a release of the lock's channel newer than the pinned one, it moves
 `dev/host.lock` to that release's development image in one pull request on the branch `school-os/<version>`; the host
 trial and the module's CI run on it, and the pull request is merged when both passed. Otherwise (a trial skipped or not
@@ -76,6 +76,22 @@ available too) it stays open for a person (an older one is closed when a newer r
 alone opens nothing. The workflow needs, in the repository's Actions settings, „Allow GitHub Actions to create and
 approve pull requests” (`bin/init.php` switches it on with an owner's `gh` login, or names the step). How its pull
 request passes the required `check`: [releasing.md](releasing.md#following-school-oss-releases).
+
+## What CI costs
+
+GitHub bills a private repository every job by the started minute, so a job of ten seconds costs as much as one of
+sixty. The workflows have few jobs for that reason:
+
+| When | What runs |
+|---|---|
+| a pull request | `check` (`./ci.sh`), and the host trial in one job |
+| a pull request of the documentation only (`README.md`, `AGENTS.md`, `docs/`) | `check` |
+| a merge | `check`, then the release; the host trial does not run again |
+| every Monday | the release's fallback run and the pin's follower, one short job each when there is nothing to do |
+
+`check` is the required check: it has no path filter, because a pull request that it does not run on waits for it
+forever. A new check is a step of it (in `ci.sh`), not a job of its own. A newer push to a pull request stops the runs of
+the older one.
 
 ## Debugging
 
