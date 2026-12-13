@@ -11,16 +11,17 @@
 #                                    job summary; exit 1 when it failed
 #
 # What the trial checks: every file of the repository but the documentation and the other workflows (IGNORE below). A
-# pull request or push runs it when such a file changed, and not when a passed trial of this workflow already ran on the
-# same content of these files (its commit's tree, through the API: the same component on the same pinned School OS).
+# pull request runs it when such a file changed (host-trial.yml's paths-ignore is the same list), and not when a passed
+# trial of this workflow already ran on the same content of these files (its commit's tree, through the API: the same
+# component on the same pinned School OS).
 # The host: the School OS release of dev/host.lock, its public development image (pulled anonymously). Not available
 # when nothing is pinned, the image cannot be pulled, or the image's module API is not the one composer.json requires
 # (no compatible School OS release yet: the image's own check names both versions). The pin moves with School OS's
 # releases (bin/host-pins.sh follow, .github/workflows/school-os.yml).
 #
 # Environment: GITHUB_* of the run, GH_TOKEN (the run's token: actions: read and checks: read for `plan`, checks: write
-# for `result`), BASE (the pull request's base or the push's previous commit), HEAD_SHA (the commit the result belongs
-# to). Needs git (a full clone), jq, curl, docker, sha256sum. Exit code: 0 done, 1 a failed trial or a failure, 2 usage.
+# for `result`), BASE (the pull request's base, if any), HEAD_SHA (the commit the result belongs to).
+# Needs git (a full clone), jq, curl, docker, sha256sum. Exit code: 0 done, 1 a failed trial or a failure, 2 usage.
 set -euo pipefail
 
 IGNORE='^(README\.md|CHANGELOG\.md|LICENSE|NOTICE|LICENSE-APACHE|AGENTS\.md|CONTRIBUTING\.md|\.gitignore|renovate\.json|docs/.*|\.github/workflows/(ci|release|template|school-os)\.yml)$'

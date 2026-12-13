@@ -1,44 +1,33 @@
 # The template's own check: bin/init.php in each mode, each result passing its own ./ci.sh, the default mode's result
 # also starting on the pinned School OS development image, and bin/host-pins.sh on a fake registry
-# (bin/init-selftest.sh); and bin/release.php's tests.
+# (bin/init-selftest.sh); and bin/release.php's own tests and analysis (here, so a module's CI does not run them).
+# On pull requests that change more than the documentation; one job (GitHub bills every job by the started minute).
 # bin/init.php removes this workflow from a repository it makes.
 name: template
 
 on:
-  push:
-    branches: [main]
   pull_request:
+    # bin/init.php writes the README anew and leaves AGENTS.md as it is; a filter is safe here: no merge waits for it
+    paths-ignore:
+      - README.md
+      - CHANGELOG.md
+      - AGENTS.md
+      - docs/**
 
 permissions:
   contents: read
 
+# a newer push to a pull request stops the run of the older one
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  init:
+  template:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy:
-      matrix:
-        mode: [default, without-adapter, adapter-only]
     env:
       # Composer reads the release repositories through GitHub's API with the run's own token, not anonymously
-      COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ github.token }}"}}'
-      # the new module on the pinned development image (pulled anonymously): once, in the default mode
-      INIT_SELFTEST_IMAGE: ${{ matrix.mode == 'default' && '1' || '0' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
-        with:
-          php-version: '8.3'
-          coverage: none
-          tools: composer:v2
-      - run: bin/init-selftest.sh ${{ matrix.mode }}
-  # bin/release.php's own tests and analysis: here, beside CI, so a module's pull requests do not wait on them
-  release:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
       COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ github.token }}"}}'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,3 +41,7 @@ jobs:
       - run: composer install --no-interaction --no-progress
       - run: vendor/bin/phpunit --testsuite release
       - run: vendor/bin/phpstan analyse --no-progress -c bin/phpstan-release.neon
+      # every mode; the default one's new module also on the pinned development image (pulled anonymously)
+      - run: bin/init-selftest.sh
+        env:
+          INIT_SELFTEST_IMAGE: '1'
