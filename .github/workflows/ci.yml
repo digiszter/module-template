@@ -7,6 +7,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # school-os.yml starts it on the pull request that moves the School OS pin
+  workflow_dispatch:
 
 permissions:
   contents: read

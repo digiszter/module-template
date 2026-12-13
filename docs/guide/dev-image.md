@@ -71,8 +71,8 @@ bin/host-pins.sh pin 1.2.3               # one release by its version (the next 
 
 The channel is kept in the lock: `stable` (the releases X.Y.Z, the default) or `fast` (also X.Y.Z-fast.N, which come
 before X.Y.Z). Until School OS has a stable release, a stable pin stays on the fast one it has. The workflow
-`school-os.yml` runs `follow` every Monday (or by hand): a newer release comes in a pull request, merged when the host
-trial passes on it. `bin/dev pin` writes no version: the next `follow` puts a release back.
+`school-os.yml` runs `follow` every Monday (or by hand): a newer release comes in a pull request, merged when CI and
+the host trial pass on it. `bin/dev pin` writes no version: the next `follow` puts a release back.
 
 ## How the repository is installed
 

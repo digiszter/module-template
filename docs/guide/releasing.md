@@ -123,7 +123,8 @@ Once per repository, by an owner (Settings):
   The workflow warns on every release while it is off.
 - **A tag ruleset** for `refs/tags/[0-9]*` (and `refs/tags/v*` where earlier releases are tagged so): restrict updates
   and deletions, no bypass (the workflow only creates tags, by publishing a release).
-- **A branch ruleset** for `main`: pull requests only, the `check` job required.
+- **A branch ruleset** for `main`: pull requests only, the `check` job required (source: GitHub Actions). The pull
+  request that follows School OS's releases passes it too (below).
 
 On a private repository of a free organisation plan rulesets are not available, immutable releases are: they lock a
 released version's tag too (a push that deletes or moves it is refused), not a tag without a release. The workflow
@@ -132,6 +133,25 @@ never moves, deletes or reuses a tag either way.
 An installation takes a release by its tag (`composer require <package>:^1.2` with the repository as a `vcs` source)
 or as the zip checked against `SHA256SUMS`; Composer verifies the module's API constraint against the host's API before
 anything is installed.
+
+## Following School OS's releases
+
+The workflow `school-os.yml` (every Monday, or by hand) moves `dev/host.lock` to a newer School OS release
+([testing.md](testing.md)) through a pull request, with the run's own token: no App, no secret. The ruleset above
+holds for it as for any other:
+
+1. it opens the pull request on the branch `school-os/<version>`. The CI, host trial and other runs GitHub lists on it
+   as waiting for approval are not needed (GitHub holds back what a pull request of the run's token starts);
+2. it starts `ci.yml` on that branch itself, and the host trial. When CI passed on the pull request's head commit, it
+   writes the required `check` on that commit as a commit status that links the CI run: GitHub does not count the job
+   of a run started this way as a required check;
+3. it merges the pull request when both passed. When CI or the trial failed, or the trial was skipped or not available,
+   the pull request stays open for a person, and without a passed CI the ruleset keeps it closed to a merge. A
+   person's own commit on it starts CI as usual; without one, „Approve workflows to run” does.
+
+It needs, once per repository (Settings → Actions → General), „Allow GitHub Actions to create and approve pull
+requests”: `bin/init.php` switches it on when its `gh` login may, and prints the step when it cannot. `ci.yml` keeps its
+`workflow_dispatch` trigger. The merge changes nothing in the package, so it releases nothing.
 
 ## The API and the test kit
 

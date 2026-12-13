@@ -71,12 +71,11 @@ secret and no access to School OS's source. A module with a built-in copy in the
 **The pin follows School OS's releases**, nothing else: the workflow `school-os.yml` (every Monday, or by hand) runs
 `bin/host-pins.sh follow`. When the registry has a release of the lock's channel newer than the pinned one, it moves
 `dev/host.lock` to that release's development image in one pull request on the branch `school-os/<version>`; the host
-trial runs on it, and the pull request is merged when the trial passed. Failed, skipped or not available, it stays open
-for a person (an older one is closed when a newer release comes). A new School OS commit alone opens nothing. The
-workflow needs, in the repository's Actions settings, „Allow GitHub Actions to create and approve pull requests”
-(`bin/init.php` switches it on with an owner's `gh` login, or names the step); the pull request of the run's token starts
-no workflow of its own, so the host trial is called from `school-os.yml` itself, and `ci.yml` (which does not read the
-pin) does not run on it.
+trial and the module's CI run on it, and the pull request is merged when both passed. Otherwise (a trial skipped or not
+available too) it stays open for a person (an older one is closed when a newer release comes). A new School OS commit
+alone opens nothing. The workflow needs, in the repository's Actions settings, „Allow GitHub Actions to create and
+approve pull requests” (`bin/init.php` switches it on with an owner's `gh` login, or names the step). How its pull
+request passes the required `check`: [releasing.md](releasing.md#following-school-oss-releases).
 
 ## What CI costs
 
