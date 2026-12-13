@@ -1,7 +1,7 @@
 # The release, by itself: main's newest commit that passed CI is released when its package differs from the last
 # published release's; nobody writes a version, a changelog entry or a hash (docs/guide/releasing.md).
 #
-# When: after CI on a push to main, and every day and by hand for a run that never started or stopped (when main's head
+# When: after CI on a push to main, and every week and by hand for a run that never started or stopped (when main's head
 # has no CI run at all, its ./ci.sh runs here). What: the chosen commit's own bin/release.php plan, from the git
 # history: the package's content (what git archive puts in it by .gitattributes, and the build's inputs) against the
 # last published release's decides whether, the Conventional Commits since (merges too) decide the version. Before anything is published: the zip (the version only in its
@@ -21,8 +21,9 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [main]
+  # weekly: every run is billed at least a minute on a private repository, also one with nothing to release
   schedule:
-    - cron: '23 4 * * *'
+    - cron: '23 4 * * 1'
   workflow_dispatch:
     inputs:
       raise:

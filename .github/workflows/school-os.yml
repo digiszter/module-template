@@ -11,8 +11,9 @@
 name: School OS
 
 on:
+  # weekly: every run is billed at least a minute on a private repository, also one with no newer release; by hand sooner
   schedule:
-    - cron: '41 5 * * 1-5'
+    - cron: '41 5 * * 1'
   workflow_dispatch:
 
 permissions:

@@ -1,3 +1,6 @@
+# The module's whole check (./ci.sh), on every pull request and on main (the release waits for it there). Its job `check`
+# is the required one, so it has no path filter: a pull request it did not run on could never be merged.
+# GitHub bills a private repository every job by the started minute: a new check is a step here, not a job of its own.
 name: CI
 
 on:
@@ -7,6 +10,11 @@ on:
 
 permissions:
   contents: read
+
+# a newer push to a pull request stops the run of the older one
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   check:

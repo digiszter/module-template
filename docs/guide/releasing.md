@@ -94,8 +94,8 @@ lock carries a hash of what decides the dependencies (the name, the requirements
 ## When a run fails or stops
 
 A red release run is a change that is not released: it says why. Every stop is completed by running it again (Re-run
-jobs), by the next merge's run, or by the daily run (04:23 UTC), which also covers a merge whose CI never started (it
-runs `./ci.sh` itself then):
+jobs), by the next merge's run, or by the weekly run (Monday, 04:23 UTC), which also covers a merge whose CI never
+started (it runs `./ci.sh` itself then):
 
 - stopped before publishing: nothing is public; a draft it left is made again;
 - stopped after publishing: the release is verified again, by the rerun or by any later run (every run verifies the
@@ -104,7 +104,7 @@ runs `./ci.sh` itself then):
 
 One run releases at a time; GitHub keeps one waiting run beside it and cancels an older waiting one (three quick
 merges: the middle run shows cancelled). Nothing is lost: the run that goes releases main's newest commit whose CI
-passed. On a public repository GitHub switches the daily run off after 60 days without activity; the next commit or a
+passed. On a public repository GitHub switches the weekly run off after 60 days without activity; the next commit or a
 run by hand switches it on again.
 
 A published version is never made again or replaced, in either tag form. A tag `X.Y.Z` or `vX.Y.Z` on another commit
