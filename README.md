@@ -30,7 +30,7 @@ business module only, `--adapter-only` the adapter only; `php bin/init.php --hel
 |---|---|
 | `./ci.sh` | the whole check, the same as CI: tests, PHPStan (level max), the module boundary, `php -l` of `dev/` |
 | `bin/dev up` | a local School OS with a synthetic school and this working copy installed: the release `dev/host.lock` pins, its public development image, no login ([dev-image.md](https://github.com/digiszter/module-template/blob/main/docs/guide/dev-image.md)) |
-| `bin/host-pins.sh follow` | the pin on the newest School OS release of its channel (stable; `--channel fast` for the fast ones) |
+| `bin/host-pins.sh follow` | the pin on the newest School OS release of its channel (fast: every release; `--channel stable` for the stable ones only) |
 
 How a module is built, tested and released: [the module developer's guide](https://github.com/digiszter/module-template/blob/main/docs/guide/README.md);
 for an agent: [AGENTS.md](https://github.com/digiszter/module-template/blob/main/AGENTS.md).
