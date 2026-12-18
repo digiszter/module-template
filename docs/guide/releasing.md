@@ -94,7 +94,7 @@ lock carries a hash of what decides the dependencies (the name, the requirements
 ## When a run fails or stops
 
 A red release run is a change that is not released: it says why. Every stop is completed by running it again (Re-run
-jobs), by the next merge's run, or by the weekly run (Monday, 04:23 UTC), which also covers a merge whose CI never
+jobs), by the next merge's run, or by a run started by hand (Run workflow), which also covers a merge whose CI never
 started (it runs `./ci.sh` itself then):
 
 - stopped before publishing: nothing is public; a draft it left is made again;
