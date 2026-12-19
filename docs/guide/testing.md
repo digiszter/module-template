@@ -68,7 +68,7 @@ trial. It is no gate of a merge or a release. The image is public and pulled ano
 secret and no access to School OS's source. A module with a built-in copy in the host takes it out first with its own
 `bin/host-prepare.sh`.
 
-**The pin follows School OS's releases**, nothing else: the workflow `school-os.yml` (every Monday, or by hand) runs
+**The pin follows School OS's releases**, nothing else: the workflow `school-os.yml` (after every School OS release, or by hand) runs
 `bin/host-pins.sh follow`. When the registry has a release of the lock's channel newer than the pinned one, it moves
 `dev/host.lock` to that release's development image in one pull request on the branch `school-os/<version>`; the host
 trial and the module's CI run on it, and the pull request is merged when both passed. Otherwise (a trial skipped or not
@@ -87,7 +87,7 @@ sixty. The workflows have few jobs for that reason:
 | a pull request | `check` (`./ci.sh`), and the host trial in one job |
 | a pull request of the documentation only (`README.md`, `AGENTS.md`, `docs/`) | `check` |
 | a merge | `check`, then the release; the host trial does not run again |
-| every Monday | the release's fallback run and the pin's follower, one short job each when there is nothing to do |
+| a School OS release | the pin's follower, one short job when there is nothing new |
 
 `check` is the required check: it has no path filter, because a pull request that it does not run on waits for it
 forever. A new check is a step of it (in `ci.sh`), not a job of its own. A newer push to a pull request stops the runs of

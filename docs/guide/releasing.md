@@ -104,8 +104,7 @@ started (it runs `./ci.sh` itself then):
 
 One run releases at a time; GitHub keeps one waiting run beside it and cancels an older waiting one (three quick
 merges: the middle run shows cancelled). Nothing is lost: the run that goes releases main's newest commit whose CI
-passed. On a public repository GitHub switches the weekly run off after 60 days without activity; the next commit or a
-run by hand switches it on again.
+passed.
 
 A published version is never made again or replaced, in either tag form. A tag `X.Y.Z` or `vX.Y.Z` on another commit
 without a release (made by hand) is passed: the run takes the next patch and warns. A repository made from the template
@@ -136,7 +135,7 @@ anything is installed.
 
 ## Following School OS's releases
 
-The workflow `school-os.yml` (every Monday, or by hand) moves `dev/host.lock` to a newer School OS release
+The workflow `school-os.yml` (after every School OS release, or by hand) moves `dev/host.lock` to a newer School OS release
 ([testing.md](testing.md)) through a pull request, with the run's own token: no App, no secret. The ruleset above
 holds for it as for any other:
 
