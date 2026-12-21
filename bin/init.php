@@ -355,8 +355,8 @@ file_put_contents("$root/README.md", <<<MD
     over from it stays under the Apache License, Version 2.0 (`$apacheFile`), with the attributions in `NOTICE`; both go
     with every copy of the package.
 
-    `bin/dev` runs School OS's development image, which is subject to the School OS Development License, not to this
-    package's licence. Its full text, with the licence structure it builds on, is public:
+    `bin/dev` runs School OS's development image, which is subject to the School OS licence, not to this package's
+    licence. Its full text is public:
     [school-os-license](https://github.com/digiszter/integration-contract/tree/main/school-os-license) (each version under
     the tag of the integration contract version that carried it).
 
