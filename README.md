@@ -67,7 +67,7 @@ its owners choose (`bin/init.php --license proprietary`, or any SPDX identifier)
 template stays Apache-2.0 with the template's notice, and `bin/init.php` keeps both in the module
 ([naming.md](https://github.com/digiszter/module-template/blob/main/docs/guide/naming.md#the-licence)).
 
-The School OS development image that `bin/dev` runs is subject to the School OS Development License, not to the
-template's licence. Its full text, with the licence structure it builds on, is public:
+The School OS development image that `bin/dev` runs is subject to the School OS licence, not to the template's
+licence. Its full text is public:
 [school-os-license](https://github.com/digiszter/integration-contract/tree/main/school-os-license) (each version under
 the tag of the integration contract version that carried it).
